@@ -75,7 +75,7 @@ export default function CallHistory() {
               <tbody className="divide-y divide-white/[0.04]">
                 {calls.map((c) => (
                   <tr key={c.id} className="cursor-pointer hover:bg-white/[0.03]" onClick={() => open(c.id)}>
-                    <td className="py-3 pr-3 font-mono text-violet-300">{c.vapi_call_id || c.id?.slice(0, 8)}</td>
+                    <td className="py-3 pr-3 font-mono text-violet-300">{c.groq_call_id || c.id?.slice(0, 8)}</td>
                     <td className="py-3 pr-3 text-slate-200">{String(c.customer_intent || '—').replaceAll('_', ' ')}</td>
                     <td className="py-3 pr-3 text-slate-400">{c.language || '—'}</td>
                     <td className="py-3 pr-3"><StatusBadge status={c.verification_status} /></td>
@@ -96,7 +96,7 @@ export default function CallHistory() {
             <div className="flex items-start justify-between">
               <div>
                 <p className="text-[10px] font-semibold uppercase tracking-widest text-violet-300">Call Record</p>
-                <h3 className="mt-1 font-mono text-lg font-bold text-white">{detail.vapi_call_id || detail.id}</h3>
+                <h3 className="mt-1 font-mono text-lg font-bold text-white">{detail.groq_call_id || detail.id}</h3>
               </div>
               <button className="rounded-lg p-1.5 text-slate-400 hover:bg-white/10" onClick={() => setDetail(null)} aria-label="Close"><X className="h-5 w-5" /></button>
             </div>

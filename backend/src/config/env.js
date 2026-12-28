@@ -13,13 +13,15 @@ export const env = {
   corsOrigin: process.env.CORS_ORIGIN || 'http://localhost:5173',
   supabaseUrl: process.env.SUPABASE_URL || '',
   supabaseServiceRoleKey: process.env.SUPABASE_SERVICE_ROLE_KEY || '',
-  vapiWebhookSecret: process.env.VAPI_WEBHOOK_SECRET || '',
-  vapiPrivateKey: process.env.VAPI_PRIVATE_KEY || '',
-  vapiServerToolUrl: process.env.VAPI_SERVER_TOOL_URL || '',
+  groqApiKey: process.env.GROQ_API_KEY || '',
+  groqModel: process.env.GROQ_MODEL || 'llama-3.3-70b-versatile',
+  groqSttModel: process.env.GROQ_STT_MODEL || 'whisper-large-v3-turbo',
+  groqTtsModel: process.env.GROQ_TTS_MODEL || 'canopylabs/orpheus-v1-english',
   demoModeRaw: (process.env.DEMO_MODE || 'auto').toLowerCase(),
 };
 
 export const hasSupabase = Boolean(env.supabaseUrl && env.supabaseServiceRoleKey);
+export const hasGroq = Boolean(env.groqApiKey);
 
 export const isDemoMode = () => {
   if (env.demoModeRaw === 'true') return true;
@@ -29,9 +31,11 @@ export const isDemoMode = () => {
 };
 
 export const configStatus = () => ({
+  groqConfigured: hasGroq,
+  groqModel: env.groqModel,
+  groqSttModel: env.groqSttModel,
+  groqTtsModel: env.groqTtsModel,
   supabaseConfigured: hasSupabase,
   demoMode: isDemoMode(),
-  vapiWebhookSecretConfigured: Boolean(env.vapiWebhookSecret),
-  vapiPrivateKeyConfigured: Boolean(env.vapiPrivateKey),
   nodeEnv: env.nodeEnv,
 });

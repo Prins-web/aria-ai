@@ -1,31 +1,23 @@
 flowchart TB
-  subgraph Client["Browser (Vercel: React + Vite + Tailwind)"]
+  subgraph Client["Browser (Vercel: React + Vite + Tailwind, no secrets)"]
     UI["ARIA UI: Dashboard, Live Voice, Control Panel, Orders, History, Handoffs, Settings"]
-    Hook["useVapiCall: events, waveform, transcript, response time"]
-    SDK["@vapi-ai/web"]
-    UI --> Hook --> SDK
+    Hook["useVoiceAgent: MediaRecorder, VAD, waveform, transcript, latency"]
+    Audio["Web Audio analyser + WAV playback + browser hi-IN TTS fallback"]
+    UI --> Hook --> Audio
   end
 
-  subgraph Vapi["Vapi AI Platform"]
-    STT["Deepgram Nova 3 (multi)"]
-    LLM["OpenAI gpt-4o (ARIA personality + policies)"]
-    TTS["Vapi Voices V2 (Naina / Sagar / Layla)"]
-    FN["Function Tools (server.url)"]
-    STT --> LLM --> TTS
-    LLM --> FN
-  end
-
-  subgraph Backend["Express REST API (Render: Node.js)"]
-    MW["Helmet + CORS + Zod + optional x-vapi-secret"]
-    API["/api/orders, /api/calls, /api/handoffs, /api/settings, /api/analytics, /api/vapi/tools"]
-    POL["Policies + Verification + Tool execution"]
+  subgraph Backend["Express REST API (Render: Node.js, GROQ_API_KEY server-side)"]
+    MW["Helmet + CORS + Zod"]
+    API["/api/groq/transcribe, /api/groq/chat, /api/groq/speak, /api/orders, /api/calls, /api/handoffs, /api/settings, /api/analytics"]
+    POL["ariaPrompt + Policies + Verification + 3 server-side tools"]
     STORE["Store interface: SupabaseStore | MemoryStore"]
     MW --> API --> POL --> STORE
   end
 
+  Groq[("Groq API: whisper-large-v3-turbo STT, llama-3.3-70b-versatile + tools, Orpheus English TTS")]
   DB[("Supabase PostgreSQL: orders, calls, call_transcripts, agent_settings, handoffs (RLS anon revoked)")]
 
-  SDK <-->|WebRTC audio + events| Vapi
-  FN -->|POST tool-calls / 200 results| API
-  UI -->|REST /api| MW
-  STORE -->|service_role key| DB
+  Hook -->|"base64 audio / text"| MW
+  POL <-->|"HTTPS Bearer GROQ_API_KEY"| Groq
+  Audio -->|"WAV chunks"| Hook
+  STORE -->|"service_role key"| DB

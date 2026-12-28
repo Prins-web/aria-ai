@@ -4,7 +4,7 @@ import {
   Ear, Brain, Volume2, Zap, ShieldCheck, Languages, Settings2,
 } from 'lucide-react';
 import Waveform from '../components/Waveform.jsx';
-import { useVapiCall } from '../hooks/useVapiCall.js';
+import { useVoiceAgent } from '../hooks/useVoiceAgent.js';
 
 const STATUS_META = {
   idle: { label: 'Ready', icon: Radio, color: 'text-slate-400', ring: 'ring-slate-500/30' },
@@ -14,7 +14,7 @@ const STATUS_META = {
 };
 
 export default function LiveVoiceAgent({ settings, onNavigate }) {
-  const call = useVapiCall(settings);
+  const call = useVoiceAgent(settings);
   const transcriptEndRef = useRef(null);
 
   useEffect(() => {
@@ -26,16 +26,16 @@ export default function LiveVoiceAgent({ settings, onNavigate }) {
 
   return (
     <div className="space-y-6">
-      {!call.configured && (
+      {!call.checkingConfig && !call.configured && (
         <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-4">
           <div className="flex items-start gap-3">
             <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-300" />
             <div className="text-xs leading-relaxed text-amber-100/90">
-              <p className="font-semibold text-amber-200">Vapi public key not configured</p>
+              <p className="font-semibold text-amber-200">Groq API key not configured</p>
               <p className="mt-1">
-                Add <code className="rounded bg-black/30 px-1.5 py-0.5 font-mono">VITE_VAPI_PUBLIC_KEY</code> to
-                <code className="mx-1 rounded bg-black/30 px-1.5 py-0.5 font-mono">frontend/.env</code>
-                and restart Vite to enable real two-way voice calls. Private/secret keys must stay on the backend.
+                Add <code className="rounded bg-black/30 px-1.5 py-0.5 font-mono">GROQ_API_KEY</code> to
+                <code className="mx-1 rounded bg-black/30 px-1.5 py-0.5 font-mono">backend/.env</code>
+                and restart the backend to enable real voice calls. The key stays server-side and is never exposed to the browser.
               </p>
             </div>
           </div>
@@ -50,7 +50,7 @@ export default function LiveVoiceAgent({ settings, onNavigate }) {
             <div>
               <p className="text-xs font-semibold uppercase tracking-widest text-violet-300">Live Voice Agent</p>
               <h2 className="mt-1 text-2xl font-bold text-white">Talk to Aria</h2>
-              <p className="mt-1 text-xs text-slate-400">English · Hindi · Hinglish — real-time Vapi Web SDK</p>
+              <p className="mt-1 text-xs text-slate-400">English · Hindi · Hinglish — Groq Whisper STT · Groq LLM · Orpheus TTS</p>
             </div>
             <span className={`badge ring-1 ${call.connected ? 'bg-emerald-500/15 text-emerald-300 ring-emerald-500/30' : 'bg-white/5 text-slate-400 ring-white/10'}`}>
               <span className={`h-1.5 w-1.5 rounded-full ${call.connected ? 'bg-emerald-400 animate-pulse' : 'bg-slate-500'}`} />
@@ -154,7 +154,7 @@ export default function LiveVoiceAgent({ settings, onNavigate }) {
 
           <div className="mt-4 space-y-2 border-t border-white/[0.06] pt-3 text-[11px] text-slate-400">
             <div className="flex items-center gap-2"><Languages className="h-3.5 w-3.5 text-violet-300" /> Language: {settings?.language || 'Auto'} (auto-detect STT)</div>
-            <div className="flex items-center gap-2"><Settings2 className="h-3.5 w-3.5 text-blue-300" /> Voice: {settings?.voice || 'Naina'} · {settings?.tone || 'Friendly'} · {settings?.speaking_speed || 1.0}x</div>
+            <div className="flex items-center gap-2"><Settings2 className="h-3.5 w-3.5 text-blue-300" /> Voice: {settings?.voice || 'Hannah'} · {settings?.tone || 'Friendly'} · {settings?.speaking_speed || 1.0}x</div>
             <div className="flex items-center gap-2"><ShieldCheck className="h-3.5 w-3.5 text-emerald-300" /> Order details require phone verification</div>
             <button className="text-violet-300 hover:text-violet-200" onClick={() => onNavigate('control')}>Adjust agent settings →</button>
           </div>

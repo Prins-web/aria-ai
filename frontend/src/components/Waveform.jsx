@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 
-/** Live audio visualiser driven by Vapi volume-level events + idle motion. */
+/** Live audio visualiser driven by the browser microphone analyser + idle motion. */
 export default function Waveform({ volume = 0, active = false, status = 'idle', bars = 36 }) {
   const phases = useRef(Array.from({ length: bars }, (_, i) => i * 0.42));
   const raf = useRef(null);

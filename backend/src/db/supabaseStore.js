@@ -76,7 +76,7 @@ export class SupabaseStore {
   async createCall(data) {
     const row = {
       id: data.id || randomUUID(),
-      vapi_call_id: data.vapi_call_id || null,
+      groq_call_id: data.groq_call_id || null,
       started_at: data.started_at || now(),
       ended_at: data.ended_at || null,
       duration_seconds: data.duration_seconds ?? null,
@@ -99,13 +99,13 @@ export class SupabaseStore {
   }
 
   async updateCall(id, patch) {
-    // id may be internal id or vapi_call_id
+    // id may be internal id or groq_call_id
     let query = this.supabase.from('calls').update({ ...patch, updated_at: now() });
     // try by id first
     let { data, error } = await query.eq('id', id).select('*').maybeSingle();
     if (error) throw error;
     if (data) return data;
-    ({ data, error } = await this.supabase.from('calls').update({ ...patch, updated_at: now() }).eq('vapi_call_id', id).select('*').maybeSingle());
+    ({ data, error } = await this.supabase.from('calls').update({ ...patch, updated_at: now() }).eq('groq_call_id', id).select('*').maybeSingle());
     if (error) throw error;
     return data;
   }
@@ -114,7 +114,7 @@ export class SupabaseStore {
     let { data, error } = await this.supabase.from('calls').select('*').eq('id', id).maybeSingle();
     if (error) throw error;
     if (data) return data;
-    ({ data, error } = await this.supabase.from('calls').select('*').eq('vapi_call_id', id).maybeSingle());
+    ({ data, error } = await this.supabase.from('calls').select('*').eq('groq_call_id', id).maybeSingle());
     if (error) throw error;
     return data;
   }
@@ -131,7 +131,7 @@ export class SupabaseStore {
       const s = q.toLowerCase();
       items = items.filter((c) =>
         (c.id || '').toLowerCase().includes(s) ||
-        (c.vapi_call_id || '').toLowerCase().includes(s) ||
+        (c.groq_call_id || '').toLowerCase().includes(s) ||
         (c.order_id || '').toLowerCase().includes(s) ||
         (c.customer_intent || '').toLowerCase().includes(s) ||
         (c.summary || '').toLowerCase().includes(s)

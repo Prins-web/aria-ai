@@ -2,7 +2,7 @@
 -- Safe to re-run; restores orders to their original state.
 
 insert into public.agent_settings (id, speaking_speed, tone, voice, language, reply_length, custom_instructions)
-values ('default', 1.0, 'Friendly', 'Naina', 'Auto', 'Short', '')
+values ('default', 1.0, 'Friendly', 'Hannah', 'Auto', 'Short', '')
 on conflict (id) do nothing;
 
 truncate table public.call_transcripts restart identity cascade;

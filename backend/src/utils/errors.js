@@ -14,7 +14,8 @@ export const asyncHandler = (fn) => (req, res, next) =>
 export function errorHandler(err, _req, res, _next) {
   const status = err.status || 500;
   const code = err.code || 'INTERNAL_ERROR';
-  const message = status >= 500 ? 'Internal server error' : err.message;
+  // AppError messages are intentional, safe to surface (e.g. GROQ_NOT_CONFIGURED).
+  const message = err instanceof AppError ? err.message : status >= 500 ? 'Internal server error' : err.message;
   if (status >= 500) console.error('[error]', err);
   res.status(status).json({
     ok: false,

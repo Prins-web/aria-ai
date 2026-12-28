@@ -6,37 +6,37 @@
   </defs>
   <rect width="1100" height="560" rx="20" fill="url(#bg)"/>
   <text x="40" y="52" fill="#FFFFFF" font-size="26" font-weight="800">ARIA — Architecture</text>
-  <text x="40" y="78" fill="#94A3B8" font-size="14">AI Real-time Intelligent Assistant · Aura Skincare</text>
+  <text x="40" y="78" fill="#94A3B8" font-size="14">AI Real-time Intelligent Assistant · Aura Skincare · Groq voice pipeline</text>
 
   <!-- Browser -->
   <rect x="40" y="115" width="300" height="340" rx="18" fill="#101830" stroke="#8B5CF6" stroke-opacity="0.45"/>
   <text x="62" y="148" fill="#C4B5FD" font-size="15" font-weight="700">BROWSER (Vercel)</text>
-  <text x="62" y="170" fill="#94A3B8" font-size="12">React · Vite · Tailwind · Lucide</text>
+  <text x="62" y="170" fill="#94A3B8" font-size="12">React · Vite · Tailwind · no secrets</text>
   <rect x="62" y="192" width="256" height="62" rx="12" fill="#1E2A4A"/>
   <text x="78" y="216" fill="#F1F5F9" font-size="13" font-weight="600">ARIA UI (7 pages)</text>
   <text x="78" y="236" fill="#94A3B8" font-size="11">Dashboard · Live · Control · Orders · History</text>
   <rect x="62" y="270" width="256" height="56" rx="12" fill="#1E2A4A"/>
-  <text x="78" y="294" fill="#F1F5F9" font-size="13" font-weight="600">useVapiCall hook</text>
-  <text x="78" y="313" fill="#94A3B8" font-size="11">events · transcript · waveform · latency</text>
-  <rect x="62" y="342" width="256" height="56" rx="12" fill="#1E2A4A"/>
-  <text x="78" y="366" fill="#F1F5F9" font-size="13" font-weight="600">@vapi-ai/web SDK</text>
-  <text x="78" y="385" fill="#94A3B8" font-size="11">WebRTC audio + clientMessages</text>
+  <text x="78" y="294" fill="#F1F5F9" font-size="13" font-weight="600">useVoiceAgent hook</text>
+  <text x="78" y="313" fill="#94A3B8" font-size="11">MediaRecorder · VAD · transcript · latency</text>
+  <rect x="62" y="342" width="256" height="62" rx="12" fill="#1E2A4A"/>
+  <text x="78" y="366" fill="#F1F5F9" font-size="13" font-weight="600">Web Audio + Audio playback</text>
+  <text x="78" y="385" fill="#94A3B8" font-size="11">WAV chunks · browser hi-IN Hindi TTS</text>
 
-  <!-- Vapi -->
+  <!-- Groq -->
   <rect x="400" y="115" width="300" height="340" rx="18" fill="#101830" stroke="#3B82F6" stroke-opacity="0.45"/>
-  <text x="422" y="148" fill="#93C5FD" font-size="15" font-weight="700">VAPI AI PLATFORM</text>
-  <text x="422" y="170" fill="#94A3B8" font-size="12">Real-time voice pipeline</text>
+  <text x="422" y="148" fill="#93C5FD" font-size="15" font-weight="700">GROQ API</text>
+  <text x="422" y="170" fill="#94A3B8" font-size="12">Called only from Express (Bearer key)</text>
   <rect x="422" y="192" width="256" height="52" rx="12" fill="#1E2A4A"/>
-  <text x="438" y="214" fill="#F1F5F9" font-size="13" font-weight="600">Deepgram Nova 3 (multi)</text>
+  <text x="438" y="214" fill="#F1F5F9" font-size="13" font-weight="600">whisper-large-v3-turbo</text>
   <text x="438" y="232" fill="#94A3B8" font-size="11">English · Hindi · Hinglish STT</text>
   <rect x="422" y="258" width="256" height="62" rx="12" fill="#1E2A4A"/>
-  <text x="438" y="282" fill="#F1F5F9" font-size="13" font-weight="600">OpenAI LLM (ARIA)</text>
-  <text x="438" y="301" fill="#94A3B8" font-size="11">Personality · policies · 3 function tools</text>
+  <text x="438" y="282" fill="#F1F5F9" font-size="13" font-weight="600">llama-3.3-70b-versatile</text>
+  <text x="438" y="301" fill="#94A3B8" font-size="11">ARIA prompt · policies · 3 function tools</text>
   <rect x="422" y="334" width="256" height="52" rx="12" fill="#1E2A4A"/>
-  <text x="438" y="356" fill="#F1F5F9" font-size="13" font-weight="600">Vapi Voices V2</text>
-  <text x="438" y="374" fill="#94A3B8" font-size="11">Naina · Sagar · Layla (auto language)</text>
+  <text x="438" y="356" fill="#F1F5F9" font-size="13" font-weight="600">Orpheus English TTS</text>
+  <text x="438" y="374" fill="#94A3B8" font-size="11">Hannah · Austin · Diana (≤200 chars/chunk)</text>
   <rect x="422" y="400" width="256" height="36" rx="10" fill="#2E1D5A"/>
-  <text x="438" y="423" fill="#DDD6FE" font-size="11" font-weight="600">Silence timeout · check-in hooks</text>
+  <text x="438" y="423" fill="#DDD6FE" font-size="11" font-weight="600">Tool calls executed on Express only</text>
 
   <!-- Backend -->
   <rect x="760" y="115" width="300" height="340" rx="18" fill="#101830" stroke="#10B981" stroke-opacity="0.45"/>
@@ -44,7 +44,7 @@
   <text x="782" y="170" fill="#94A3B8" font-size="12">Node.js · REST · Zod · Helmet · CORS</text>
   <rect x="782" y="192" width="256" height="56" rx="12" fill="#1E2A4A"/>
   <text x="798" y="216" fill="#F1F5F9" font-size="13" font-weight="600">Routes + Controllers</text>
-  <text x="798" y="235" fill="#94A3B8" font-size="11">/api/vapi/tools · /api/orders · /api/calls</text>
+  <text x="798" y="235" fill="#94A3B8" font-size="11">/api/groq/* · /api/orders · /api/calls</text>
   <rect x="782" y="262" width="256" height="72" rx="12" fill="#1E2A4A"/>
   <text x="798" y="286" fill="#F1F5F9" font-size="13" font-weight="600">Authoritative services</text>
   <text x="798" y="305" fill="#94A3B8" font-size="11">Phone verification · cancellation rules</text>
@@ -60,13 +60,13 @@
 
   <!-- Arrows -->
   <line x1="340" y1="240" x2="398" y2="240" stroke="url(#accent)" stroke-width="2.5" marker-end="url(#arrow)"/>
-  <text x="350" y="230" fill="#A78BFA" font-size="10">WebRTC</text>
+  <text x="348" y="230" fill="#A78BFA" font-size="10">Bearer</text>
   <line x1="398" y1="270" x2="342" y2="270" stroke="url(#accent)" stroke-width="2.5" marker-end="url(#arrow)"/>
-  <text x="350" y="290" fill="#A78BFA" font-size="10">events</text>
+  <text x="350" y="290" fill="#A78BFA" font-size="10">STT/LLM/TTS</text>
   <line x1="700" y1="220" x2="758" y2="220" stroke="url(#accent)" stroke-width="2.5" marker-end="url(#arrow)"/>
-  <text x="706" y="210" fill="#A78BFA" font-size="10">tool-calls</text>
+  <text x="704" y="210" fill="#A78BFA" font-size="10">tool calls</text>
   <line x1="40" y1="470" x2="758" y2="470" stroke="#64748B" stroke-width="2" stroke-dasharray="6 5" marker-end="url(#arrow)"/>
-  <text x="320" y="460" fill="#94A3B8" font-size="11">REST /api (browser → Express)</text>
+  <text x="300" y="460" fill="#94A3B8" font-size="11">REST /api (browser → Express, no secrets)</text>
   <line x1="910" y1="455" x2="700" y2="505" stroke="#34D399" stroke-width="2.5" marker-end="url(#arrow)"/>
   <text x="790" y="493" fill="#6EE7B7" font-size="10">service_role key</text>
 </svg>

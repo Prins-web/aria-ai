@@ -51,7 +51,7 @@ export class MemoryStore {
   async createCall(data) {
     const call = {
       id: data.id || randomUUID(),
-      vapi_call_id: data.vapi_call_id || null,
+      groq_call_id: data.groq_call_id || null,
       started_at: data.started_at || now(),
       ended_at: data.ended_at || null,
       duration_seconds: data.duration_seconds ?? null,
@@ -74,14 +74,14 @@ export class MemoryStore {
   }
 
   async updateCall(id, patch) {
-    const i = this.calls.findIndex((c) => c.id === id || c.vapi_call_id === id);
+    const i = this.calls.findIndex((c) => c.id === id || c.groq_call_id === id);
     if (i === -1) return null;
     this.calls[i] = { ...this.calls[i], ...patch, updated_at: now() };
     return clone(this.calls[i]);
   }
 
   async getCall(id) {
-    const c = this.calls.find((x) => x.id === id || x.vapi_call_id === id);
+    const c = this.calls.find((x) => x.id === id || x.groq_call_id === id);
     return c ? clone(c) : null;
   }
 
@@ -91,7 +91,7 @@ export class MemoryStore {
       const s = q.toLowerCase();
       items = items.filter((c) =>
         (c.id || '').toLowerCase().includes(s) ||
-        (c.vapi_call_id || '').toLowerCase().includes(s) ||
+        (c.groq_call_id || '').toLowerCase().includes(s) ||
         (c.order_id || '').toLowerCase().includes(s) ||
         (c.customer_intent || '').toLowerCase().includes(s) ||
         (c.summary || '').toLowerCase().includes(s)

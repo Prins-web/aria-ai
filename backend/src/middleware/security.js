@@ -12,7 +12,7 @@ export function securityMiddleware() {
         return callback(new Error(`CORS blocked for origin: ${origin}`));
       },
       methods: ['GET', 'POST', 'PUT', 'PATCH', 'OPTIONS'],
-      allowedHeaders: ['Content-Type', 'Authorization', 'x-vapi-secret'],
+      allowedHeaders: ['Content-Type', 'Authorization'],
     }),
   ];
 }

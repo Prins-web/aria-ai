@@ -12,7 +12,7 @@ import { api } from './services/api.js';
 const DEFAULT_SETTINGS = {
   speaking_speed: 1.0,
   tone: 'Friendly',
-  voice: 'Naina',
+  voice: 'Hannah',
   language: 'Auto',
   reply_length: 'Short',
   custom_instructions: '',
@@ -34,7 +34,7 @@ export default function App() {
 
   useEffect(() => { loadSettings(); }, [loadSettings]);
 
-  // Keep sidebar call indicator synced with a live Vapi call via DOM custom events
+  // Keep sidebar call indicator synced with a live Groq voice call via DOM custom events
   useEffect(() => {
     const onStart = () => setCallActive(true);
     const onEnd = () => setCallActive(false);

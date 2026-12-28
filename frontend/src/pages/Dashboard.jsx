@@ -91,7 +91,7 @@ export default function Dashboard({ onNavigate }) {
                 <tbody className="divide-y divide-white/[0.04]">
                   {a.recentCalls.map((c) => (
                     <tr key={c.id} className="hover:bg-white/[0.02]">
-                      <td className="py-2.5 pr-3 font-mono text-slate-300">{c.vapi_call_id || c.id?.slice(0, 8)}</td>
+                      <td className="py-2.5 pr-3 font-mono text-slate-300">{c.groq_call_id || c.id?.slice(0, 8)}</td>
                       <td className="py-2.5 pr-3 text-slate-300">{String(c.customer_intent || '—').replaceAll('_', ' ')}</td>
                       <td className="py-2.5 pr-3 text-slate-400">{c.language || '—'}</td>
                       <td className="py-2.5 pr-3"><StatusBadge status={c.resolution_status} /></td>

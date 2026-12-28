@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createApp } from '../src/index.js';
 import { getStore } from '../src/db/index.js';
 import { POLICIES, getPolicyResponse } from '../src/services/policies.js';
+import { setGroqFetch, splitSpeechChunks } from '../src/services/groqService.js';
 
 let server;
 let base;
@@ -109,10 +110,10 @@ test('13. transfer_to_human creates handoff and shows on dashboard analytics', a
 });
 
 test('22. Settings validation and persistence', async () => {
-  const bad = await api('/settings', { speaking_speed: 2.0, tone: 'Friendly', voice: 'Naina', language: 'Auto', reply_length: 'Short' }, 'PUT');
+  const bad = await api('/settings', { speaking_speed: 2.0, tone: 'Friendly', voice: 'Hannah', language: 'Auto', reply_length: 'Short' }, 'PUT');
   assert.equal(bad.status, 400);
   const good = await api('/settings', {
-    speaking_speed: 1.2, tone: 'Empathetic', voice: 'Sagar', language: 'Hindi', reply_length: 'Detailed', custom_instructions: 'Be concise',
+    speaking_speed: 1.2, tone: 'Empathetic', voice: 'Austin', language: 'Hindi', reply_length: 'Detailed', custom_instructions: 'Be concise',
   }, 'PUT');
   assert.equal(good.status, 200);
   assert.equal(good.data.settings.tone, 'Empathetic');
@@ -136,26 +137,92 @@ test('23. Call history + transcript persistence and analytics from real records'
   assert.equal(analytics.data.analytics.languageDistribution[0].language, 'Hinglish');
 });
 
-test('Vapi tool-calls webhook returns HTTP 200 with flat-string results', async () => {
-  const { status, data } = await api('/vapi/tools', {
-    message: {
-      type: 'tool-calls',
-      call: { id: 'call-test-123' },
-      toolCallList: [
-        { id: 'tc-1', type: 'function', function: { name: 'get_order_details', arguments: { order_id: 'ORD-103', phone_last_four: '1177' } } },
-        { id: 'tc-2', type: 'function', function: { name: 'cancel_order', arguments: { order_id: 'ORD-101', phone_last_four: '4321', verified: true, confirmed: true } } },
-      ],
-    },
+function mockGroqResponse(payload, { bytes } = {}) {
+  return {
+    ok: true,
+    status: 200,
+    json: async () => payload,
+    arrayBuffer: async () => bytes || new Uint8Array([82, 73, 70, 70]).buffer,
+  };
+}
+
+test('Groq endpoints fail honestly when GROQ_API_KEY is missing', async () => {
+  setGroqFetch(globalThis.fetch);
+  const { status, data } = await api('/groq/chat', { message: 'What are your shipping charges?' });
+  assert.equal(status, 503);
+  assert.equal(data.error.code, 'GROQ_NOT_CONFIGURED');
+});
+
+test('Groq chat loop executes get_order_details server-side and returns verified reply', async () => {
+  process.env.GROQ_API_KEY = 'test-key';
+  const calls = [];
+  setGroqFetch(async (url, init) => {
+    calls.push({ url, body: JSON.parse(init.body) });
+    if (calls.length === 1) {
+      return mockGroqResponse({
+        choices: [{ message: {
+          content: null,
+          tool_calls: [{
+            id: 'tc-1', type: 'function',
+            function: { name: 'get_order_details', arguments: JSON.stringify({ order_id: 'ORD-101', phone_last_four: '4321' }) },
+          }],
+        } }],
+      });
+    }
+    const toolMsg = calls[1].body.messages.find((m) => m.role === 'tool');
+    assert.equal(JSON.parse(toolMsg.content).verified, true);
+    return mockGroqResponse({ choices: [{ message: { content: 'Your Vitamin C Serum is Out for Delivery via BlueDart BD-982103.' } }] });
   });
+
+  const { status, data } = await api('/groq/chat', {
+    message: 'Check order ORD-101, last four 4321',
+    call_id: 'call-groq-1',
+  });
+  setGroqFetch(globalThis.fetch);
+  delete process.env.GROQ_API_KEY;
   assert.equal(status, 200);
-  assert.equal(data.results.length, 2);
-  assert.equal(data.results[0].toolCallId, 'tc-1');
-  assert.equal(typeof data.results[0].result, 'string');
-  assert.equal(JSON.parse(data.results[0].result).verified, true);
-  assert.equal(JSON.parse(data.results[1].result).code, 'NOT_CANCELLABLE');
-  const call = await getStore().getCall('call-test-123');
+  assert.match(data.reply, /BlueDart BD-982103/);
+  assert.deepEqual(data.toolsUsed, ['get_order_details']);
+  const call = await getStore().getCall('call-groq-1');
   assert.ok(call);
-  assert.deepEqual(call.tools_used, ['get_order_details', 'cancel_order']);
+  assert.deepEqual(call.tools_used, ['get_order_details']);
+});
+
+test('Groq chat loop enforces cancellation policy through backend tool', async () => {
+  process.env.GROQ_API_KEY = 'test-key';
+  const calls = [];
+  setGroqFetch(async (_url, init) => {
+    calls.push(JSON.parse(init.body));
+    if (calls.length === 1) {
+      return mockGroqResponse({
+        choices: [{ message: {
+          content: null,
+          tool_calls: [{
+            id: 'tc-2', type: 'function',
+            function: { name: 'cancel_order', arguments: JSON.stringify({ order_id: 'ORD-101', phone_last_four: '4321', verified: true, confirmed: true }) },
+          }],
+        } }],
+      });
+    }
+    const toolMsg = calls[1].messages.find((m) => m.role === 'tool');
+    assert.equal(JSON.parse(toolMsg.content).code, 'NOT_CANCELLABLE');
+    return mockGroqResponse({ choices: [{ message: { content: 'This order cannot be cancelled because it is Out for Delivery.' } }] });
+  });
+
+  const { status, data } = await api('/groq/chat', { message: 'Cancel ORD-103... no, cancel ORD-101' });
+  setGroqFetch(globalThis.fetch);
+  delete process.env.GROQ_API_KEY;
+  assert.equal(status, 200);
+  assert.match(data.reply, /cannot be cancelled/);
+  assert.equal((await getStore().getOrderById('ORD-101')).status, 'Out for Delivery');
+});
+
+test('Groq speech chunking respects the 200-character Orpheus limit', () => {
+  const longText = ('Your order is on its way and will arrive in 3 to 5 business days. ').repeat(8);
+  const chunks = splitSpeechChunks(longText);
+  assert.ok(chunks.length > 1);
+  assert.ok(chunks.every((c) => c.length <= 200));
+  assert.equal(chunks.join(' ').replace(/\s+/g, ' ').trim(), longText.replace(/\s+/g, ' ').trim());
 });
 
 test('25. Demo data reset restores 6 original orders', async () => {

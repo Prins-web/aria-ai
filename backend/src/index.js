@@ -9,7 +9,7 @@ export function createApp() {
   const app = express();
   app.disable('x-powered-by');
   securityMiddleware().forEach((m) => app.use(m));
-  app.use(express.json({ limit: '1mb' }));
+  app.use(express.json({ limit: '8mb' })); // base64 audio clips for Groq Whisper
   if (env.nodeEnv !== 'test') app.use(morgan('dev'));
   app.use('/api', router);
   app.use((_req, res) => res.status(404).json({ ok: false, error: { code: 'NOT_FOUND', message: 'Route not found' } }));

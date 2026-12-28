@@ -23,7 +23,7 @@ create index if not exists idx_orders_name on public.orders (customer_name);
 -- 2. Calls
 create table if not exists public.calls (
   id uuid primary key default gen_random_uuid(),
-  vapi_call_id text unique,
+  groq_call_id text unique,
   started_at timestamptz not null default now(),
   ended_at timestamptz,
   duration_seconds integer check (duration_seconds is null or duration_seconds >= 0),
@@ -66,7 +66,7 @@ create table if not exists public.agent_settings (
   id text primary key default 'default',
   speaking_speed numeric(3,2) not null default 1.0 check (speaking_speed between 0.7 and 1.3),
   tone text not null default 'Friendly' check (tone in ('Friendly', 'Formal', 'Empathetic')),
-  voice text not null default 'Naina' check (voice in ('Naina', 'Sagar', 'Layla')),
+  voice text not null default 'Hannah' check (voice in ('Hannah', 'Austin', 'Diana')),
   language text not null default 'Auto' check (language in ('Auto', 'English', 'Hindi', 'Hinglish')),
   reply_length text not null default 'Short' check (reply_length in ('Short', 'Detailed')),
   custom_instructions text not null default '',

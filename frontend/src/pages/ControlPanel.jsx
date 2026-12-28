@@ -4,7 +4,7 @@ import {
   Smile, Briefcase, HeartHandshake, Globe, MessageSquareText, Sparkles,
 } from 'lucide-react';
 import { api } from '../services/api.js';
-import { VOICES } from '../services/vapiConfig.js';
+import { VOICES, browserSpeak } from '../services/groqVoices.js';
 import { LoadingState } from '../components/UI.jsx';
 
 const TONES = [
@@ -41,7 +41,7 @@ export default function ControlPanel({ settings, setSettings, callActive, onNavi
       });
       setSettings(saved);
       setDraft(saved);
-      setMessage('Settings saved to database. They will be applied to the next voice call.');
+      setMessage('Settings saved to database. They will be applied to the next conversation turn.');
     } catch (err) {
       setError(err.message);
     } finally {
@@ -60,18 +60,13 @@ export default function ControlPanel({ settings, setSettings, callActive, onNavi
   };
 
   const preview = (voice) => {
-    if (!('speechSynthesis' in window)) {
-      setError('Browser speech preview is not supported in this browser.');
-      return;
-    }
-    window.speechSynthesis.cancel();
-    const utter = new SpeechSynthesisUtterance(voice.sample);
-    utter.lang = voice.id === 'Naina' || voice.id === 'Sagar' ? 'hi-IN' : 'en-US';
-    utter.rate = Number(draft.speaking_speed) || 1;
-    utter.onstart = () => setPreviewing(voice.id);
-    utter.onend = () => setPreviewing('');
-    utter.onerror = () => setPreviewing('');
-    window.speechSynthesis.speak(utter);
+    browserSpeak(voice.sample, {
+      lang: 'en-IN',
+      rate: Number(draft.speaking_speed) || 1,
+      onStart: () => setPreviewing(voice.id),
+      onEnd: () => setPreviewing(''),
+      onError: () => { setPreviewing(''); setError('Browser speech preview is not supported in this browser.'); },
+    });
   };
 
   return (
@@ -90,7 +85,7 @@ export default function ControlPanel({ settings, setSettings, callActive, onNavi
       {callActive && (
         <div className="flex items-start gap-2.5 rounded-xl border border-blue-500/30 bg-blue-500/10 p-3.5 text-xs text-blue-100">
           <Info className="mt-0.5 h-4 w-4 shrink-0 text-blue-300" />
-          A call is in progress. Vapi does not support changing voice, speed or model mid-call — saved settings take effect on the next call.
+          A call is in progress. Saved settings are read on the next conversation turn; changing voice or pace mid-turn does not interrupt the current reply.
         </div>
       )}
 
@@ -136,7 +131,7 @@ export default function ControlPanel({ settings, setSettings, callActive, onNavi
         {/* Voices */}
         <div className="card p-5">
           <div className="mb-1 flex items-center gap-2 text-sm font-bold text-white"><SlidersHorizontal className="h-4 w-4 text-blue-300" /> Voice Profile</div>
-          <p className="mb-4 text-[11px] text-slate-500">Active Vapi Voices V2 · multilingual Hindi/English support</p>
+          <p className="mb-4 text-[11px] text-slate-500">Groq Orpheus English voices · Hindi uses the browser hi-IN voice</p>
           <div className="space-y-2.5">
             {VOICES.map((v) => (
               <div
@@ -164,7 +159,7 @@ export default function ControlPanel({ settings, setSettings, callActive, onNavi
               </div>
             ))}
           </div>
-          <p className="mt-3 text-[10px] text-slate-500">Preview uses your browser's speech synthesis as a sample. The live call uses the selected Vapi voice.</p>
+          <p className="mt-3 text-[10px] text-slate-500">Preview uses your browser's speech synthesis as a sample. The live call uses the selected Groq Orpheus voice (or browser hi-IN voice for Hindi).</p>
         </div>
 
         {/* Language + reply length */}
@@ -184,7 +179,7 @@ export default function ControlPanel({ settings, setSettings, callActive, onNavi
                 >{lang}</button>
               ))}
             </div>
-            <p className="mt-2 text-[11px] text-slate-500">Auto uses Deepgram Nova 3 multi-language STT & Vapi V2 auto voice detection.</p>
+            <p className="mt-2 text-[11px] text-slate-500">Groq Whisper large-v3-turbo auto-detects English, Hindi and Hinglish. Hindi replies use browser hi-IN TTS.</p>
           </div>
 
           <div>

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
-  Database, KeyRound, CheckCircle2, XCircle, Server, Code2,
+  Database, CheckCircle2, XCircle, Server, Code2,
   ShieldCheck, BookOpen, RefreshCw, ExternalLink,
 } from 'lucide-react';
 import { api } from '../services/api.js';
@@ -37,7 +37,6 @@ export default function SettingsPage() {
 
   const cfg = status?.config || {};
   const db = status?.database || {};
-  const vapiPublic = Boolean(import.meta.env.VITE_VAPI_PUBLIC_KEY);
 
   return (
     <div className="space-y-6">
@@ -53,11 +52,11 @@ export default function SettingsPage() {
 
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
         <div className="card p-5">
-          <SectionHeader title="API Configuration" subtitle="Secrets stay on the server; only the Vapi public key is used in the browser" />
+          <SectionHeader title="API Configuration" subtitle="Groq and Supabase keys stay on the Express backend; nothing secret is shipped to the browser" />
           <div className="space-y-2.5">
-            <StatusRow label="Vapi Web SDK (browser)" ok={vapiPublic} detail="VITE_VAPI_PUBLIC_KEY in frontend/.env" />
-            <StatusRow label="Vapi server-tool secret" ok={cfg.vapiWebhookSecretConfigured} detail="VAPI_WEBHOOK_SECRET (recommended in production)" />
-            <StatusRow label="Vapi private API key" ok={cfg.vapiPrivateKeyConfigured} detail="VAPI_PRIVATE_KEY (optional, not required for browser calls)" />
+            <StatusRow label="Groq API key (STT · LLM · TTS)" ok={cfg.groqConfigured} detail="GROQ_API_KEY in backend/.env" />
+            <StatusRow label="Groq chat model" ok={Boolean(cfg.groqModel)} detail={cfg.groqModel || 'llama-3.3-70b-versatile'} />
+            <StatusRow label="Groq speech-to-text model" ok={Boolean(cfg.groqSttModel)} detail={cfg.groqSttModel || 'whisper-large-v3-turbo'} />
             <StatusRow label="Supabase server credentials" ok={cfg.supabaseConfigured} detail="SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY on backend only" />
             <StatusRow label="Database connection" ok={db.ok !== false} detail={db.message || 'Checking…'} />
           </div>
@@ -71,20 +70,20 @@ export default function SettingsPage() {
           <SectionHeader title="Environment Configuration" subtitle="Copy .env.example files and fill in real keys" />
           <div className="space-y-3 text-xs">
             <div className="rounded-xl border border-white/[0.06] bg-navy-950/60 p-3.5">
-              <p className="flex items-center gap-2 font-semibold text-violet-200"><KeyRound className="h-4 w-4" /> frontend/.env</p>
-              <pre className="mt-2 overflow-x-auto font-mono text-[11px] leading-relaxed text-slate-300">{`VITE_VAPI_PUBLIC_KEY=pk_...
-VITE_VAPI_ASSISTANT_ID=
-VITE_API_BASE_URL=/api
-VITE_BACKEND_PUBLIC_URL=https://your-backend.onrender.com`}</pre>
-            </div>
-            <div className="rounded-xl border border-white/[0.06] bg-navy-950/60 p-3.5">
-              <p className="flex items-center gap-2 font-semibold text-blue-200"><Database className="h-4 w-4" /> backend/.env</p>
+              <p className="flex items-center gap-2 font-semibold text-blue-200"><Database className="h-4 w-4" /> backend/.env (all secrets live here)</p>
               <pre className="mt-2 overflow-x-auto font-mono text-[11px] leading-relaxed text-slate-300">{`PORT=4000
 CORS_ORIGIN=https://your-app.vercel.app
+GROQ_API_KEY=gsk_...
+GROQ_MODEL=llama-3.3-70b-versatile
+GROQ_STT_MODEL=whisper-large-v3-turbo
+GROQ_TTS_MODEL=canopylabs/orpheus-v1-english
 SUPABASE_URL=https://xxx.supabase.co
 SUPABASE_SERVICE_ROLE_KEY=eyJ...
-VAPI_WEBHOOK_SECRET=
-VAPI_SERVER_TOOL_URL=https://your-backend.onrender.com`}</pre>
+DEMO_MODE=auto`}</pre>
+            </div>
+            <div className="rounded-xl border border-white/[0.06] bg-navy-950/60 p-3.5">
+              <p className="flex items-center gap-2 font-semibold text-violet-200"><Code2 className="h-4 w-4" /> frontend/.env (no secrets)</p>
+              <pre className="mt-2 overflow-x-auto font-mono text-[11px] leading-relaxed text-slate-300">{`VITE_API_BASE_URL=/api`}</pre>
             </div>
             <p className="leading-relaxed text-slate-500">
               Apply <code className="text-slate-300">supabase/migrations/001_initial_schema.sql</code> and
@@ -113,8 +112,9 @@ VAPI_SERVER_TOOL_URL=https://your-backend.onrender.com`}</pre>
             ))}
           </div>
           <div className="mt-4 flex flex-wrap gap-3 text-xs text-violet-300">
-            <a className="inline-flex items-center gap-1 hover:underline" href="https://docs.vapi.ai/quickstart/web" target="_blank" rel="noreferrer">Vapi Web Docs <ExternalLink className="h-3 w-3" /></a>
-            <a className="inline-flex items-center gap-1 hover:underline" href="https://docs.vapi.ai/tools/custom-tools" target="_blank" rel="noreferrer">Vapi Function Tools <ExternalLink className="h-3 w-3" /></a>
+            <a className="inline-flex items-center gap-1 hover:underline" href="https://console.groq.com/docs/speech-to-text" target="_blank" rel="noreferrer">Groq Speech-to-Text <ExternalLink className="h-3 w-3" /></a>
+            <a className="inline-flex items-center gap-1 hover:underline" href="https://console.groq.com/docs/text-to-speech" target="_blank" rel="noreferrer">Groq Text-to-Speech <ExternalLink className="h-3 w-3" /></a>
+            <a className="inline-flex items-center gap-1 hover:underline" href="https://console.groq.com/docs/tool-use/overview" target="_blank" rel="noreferrer">Groq Tool Use <ExternalLink className="h-3 w-3" /></a>
             <span className="inline-flex items-center gap-1 text-slate-500"><BookOpen className="h-3.5 w-3.5" /> See README.md & DECISIONS.md</span>
           </div>
         </div>

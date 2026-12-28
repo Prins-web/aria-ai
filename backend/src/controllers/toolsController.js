@@ -1,18 +1,11 @@
-import {
-  executeTool, extractToolCall, TOOL_DEFINITIONS,
-  isVapiToolCallsWebhook, handleVapiToolCallsWebhook,
-} from '../tools/vapiTools.js';
+import { executeTool, extractToolCall, GROQ_TOOLS } from '../tools/groqTools.js';
 import { AppError } from '../utils/errors.js';
 
 export function getToolDefinitions(_req, res) {
-  res.json({ ok: true, tools: TOOL_DEFINITIONS });
+  res.json({ ok: true, tools: GROQ_TOOLS });
 }
 
 export async function invokeTool(req, res) {
-  // Official Vapi `tool-calls` webhook — always respond 200 with { results }.
-  if (isVapiToolCallsWebhook(req.body)) {
-    return res.status(200).json(await handleVapiToolCallsWebhook(req.body));
-  }
   const call = extractToolCall(req.body);
   if (!call) {
     throw new AppError('No valid tool call found in request body', 400, 'INVALID_TOOL_CALL');

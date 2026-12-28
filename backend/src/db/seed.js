@@ -65,7 +65,7 @@ export const DEFAULT_AGENT_SETTINGS = {
   id: 'default',
   speaking_speed: 1.0,
   tone: 'Friendly',
-  voice: 'Naina',
+  voice: 'Hannah',
   language: 'Auto',
   reply_length: 'Short',
   custom_instructions: '',

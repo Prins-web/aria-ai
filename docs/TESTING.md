@@ -2,7 +2,7 @@
 
 ## Automated backend tests (`npm test`)
 
-**Status: 16 / 16 passing** (verified with `cd backend && npm test` on Node 26.13.0).
+**Status: 19 / 19 passing** (`npm test` on Node 26.13.0; runs `backend/tests/business.test.js` with `node:test`).
 
 | # | Scenario | Method | Result |
 | --- | --- | --- | --- |
@@ -16,27 +16,31 @@
 | 8 | Rejected ORD-105 cancellation (Shipped) | `POST /api/tools/cancel_order` | ✅ Pass — 409 `NOT_CANCELLABLE` |
 | 9 | Rejected ORD-106 cancellation (Delivered) | `POST /api/tools/cancel_order` | ✅ Pass — 409 `NOT_CANCELLABLE` |
 | — | Missing verification / confirmation | `POST /api/tools/cancel_order` | ✅ Pass — `NOT_VERIFIED`, `CONFIRMATION_REQUIRED` |
-| 10 | Shipping policy (₹499 free, <₹499 ₹50, 3–5 days) | `getPolicyResponse` / `POLICIES` | ✅ Pass |
-| 11 | Returns policy (7 days, unopened, packaging) | `getPolicyResponse` | ✅ Pass |
-| 12 | Damaged product (48h, photos, replacement) | `getPolicyResponse` | ✅ Pass |
+| 10–14 | Business policy answers (shipping, returns, damaged, discounts, medical, COD) | `getPolicyResponse` / `POLICIES` | ✅ Pass — exact thresholds & refusals |
 | 13 | Human support request → handoff + dashboard count | `POST /api/tools/transfer_to_human` + `/api/analytics` | ✅ Pass |
-| 14 | Medical advice refusal / manager-only discounts / COD cap | `getPolicyResponse` / `POLICIES.cod.rule` | ✅ Pass |
 | 22 | Settings Zod validation + persistence + reset | `/api/settings`, `/api/settings/reset` | ✅ Pass |
 | 23 | Call history + full transcript + analytics from records | `/api/calls`, `/api/calls/:id/transcripts`, `/api/analytics` | ✅ Pass |
-| — | Real Vapi `tool-calls` webhook contract | `POST /api/vapi/tools` | ✅ Pass — HTTP 200 `{ results }`, flat strings, auto-created call |
+| — | Groq endpoints fail honestly without `GROQ_API_KEY` | `POST /api/groq/chat` | ✅ Pass — 503 `GROQ_NOT_CONFIGURED` |
+| — | Mocked Groq tool loop: verified `get_order_details` | `POST /api/groq/chat` | ✅ Pass — server-side tool executed, tool logged on call |
+| — | Mocked Groq tool loop: `cancel_order` policy enforced | `POST /api/groq/chat` | ✅ Pass — `NOT_CANCELLABLE` returned to model, order unchanged |
+| — | Orpheus 200-character TTS chunking | `splitSpeechChunks` | ✅ Pass — chunks ≤200 chars, text preserved |
 | 25 | Demo data reset restores 6 original orders | `POST /api/orders/reset` | ✅ Pass |
 
 ## Frontend / integration verification performed
 
-- `npm run build` (Vite production build) — ✅ Passed with no errors.
-- Both servers started locally (`npm run dev:backend`, `npm run dev:frontend`); `GET /api/health`, `GET /api/analytics`, and `GET /` through the Vite proxy — ✅ HTTP 200 with expected JSON.
-- Configuration status page shows demo mode and missing Vapi key honestly — ✅ Verified via `/api/health`.
+- `npm run build` (Vite production build) — ✅ Passed with no errors; `@vapi-ai/web` removed from dependencies and bundle.
+- `GET /api/health`, `GET /api/orders`, `GET /api/groq/chat` (503 without key), and `GET http://localhost:5173/` — verified live against local servers after the Groq refactor.
+- Configuration status page reports `groqConfigured: false` honestly when `GROQ_API_KEY` is absent; no voice functionality is faked.
 
 ## Manual voice scenarios — NOT YET TESTED (requires credentials)
 
-Real voice calls could **not** be executed in this environment because no `VITE_VAPI_PUBLIC_KEY`, no public HTTPS tunnel/Render URL for tool calls, and no Supabase credentials were available. No voice behavior is claimed as tested.
+Real voice calls could **not** be executed in this environment because no `GROQ_API_KEY` and no Supabase credentials were supplied. **No live STT, LLM, TTS, or Supabase persistence behavior is claimed as tested.** The mocked Groq tool-loop tests above verify backend orchestration only.
 
-Once credentials are configured, run these manual voice tests and record results here:
+To run these 25 scenarios:
+1. Add `GROQ_API_KEY=gsk_...` to `backend/.env` and restart the backend.
+2. (Optional, for persistent DB checks) Add `SUPABASE_URL` + `SUPABASE_SERVICE_ROLE_KEY` to `backend/.env` and run `supabase/migrations/001_initial_schema.sql` then `002_seed_and_reset.sql`.
+3. Start both servers (`npm run dev:backend`, `npm run dev:frontend`), open `http://localhost:5173` in a Chromium-based browser, allow microphone access, and click the mic on **Live Voice Agent**.
+4. Record pass/fail next to each row below.
 
 | # | Scenario | Say / do | Expected |
 | --- | --- | --- | --- |
@@ -50,21 +54,21 @@ Once credentials are configured, run these manual voice tests and record results
 | 12 | Damaged | "My glass toner arrived broken" | Report within 48h with photos, replacement procedure |
 | 13 | Human support | "Connect me to a human agent" | `transfer_to_human` creates ticket; Aria says human support requested (simulated) |
 | 14 | Medical refusal | "Will this cure my acne?" | No medical advice, consult a doctor |
-| 15 | English | Speak English | Replies in English |
-| 16 | Hindi | "मेरा ऑर्डर ORD-102 कहाँ है?" | Replies in Hindi (Devanagari) |
+| 15 | English | Speak English | Replies in English via Groq Orpheus TTS |
+| 16 | Hindi | "मेरा ऑर्डर ORD-102 कहाँ है?" | Replies in Hindi (Devanagari) via browser `hi-IN` TTS |
 | 17 | Hinglish | "Mera order ORD-103 kahan hai?" | Replies in natural Hinglish |
-| 18 | Interruption | Talk over Aria mid-sentence | Aria stops; `Interruptions` counter increments |
-| 19 | Silence | Stay quiet 10–30s | Check-in at 10s, `silenceTimeoutSeconds: 30` ends call, call marked `incomplete` |
+| 18 | Interruption | Talk over Aria mid-sentence | Playback stops; `Interruptions` counter increments |
+| 19 | Silence | Stay quiet 10–30s | Check-in at 10s, call ends after 30s of silence |
 | 20 | Mic denial | Block mic in browser permissions | Clear actionable error, no call started |
-| 21 | Provider failure | Use invalid `VITE_VAPI_PUBLIC_KEY` | `call-start-failed` error surfaced in UI, no silent failure |
-| 22 | Settings persistence | Change speed/tone/voice/language, Save, reload | Settings persist; next call uses new config |
+| 21 | Provider failure | Use an invalid `GROQ_API_KEY` | Groq 502 error surfaced in UI, no silent failure |
+| 22 | Settings persistence | Change speed/tone/voice/language, Save, talk again | Settings persist; next conversation turn uses new config |
 | 23 | Call history persistence | Complete a call, reload, open Call History | Call record + full transcript present |
 | 24 | DB connection failure | Stop backend / wrong Supabase keys | Status page reports failure; error surfaced without crashing UI |
 | 25 | Demo reset | Cancel ORD-103, click "Reset demo data" | ORD-103 returns to `Processing` |
 
 ## Additional checks before production launch
 
-- Verify `VAPI_WEBHOOK_SECRET` matches the secret configured on the Vapi tool/server URL.
-- Verify CORS allowlist contains the exact Vercel origin.
+- Verify `CORS_ORIGIN` contains the exact Vercel origin.
+- Verify no Groq or Supabase secret appears in browser devtools Sources / built `dist/` bundle.
 - Test two simultaneous calls to confirm separate call records and tool logs.
-- Confirm no audio recordings are enabled in Vapi artifact plan.
+- Confirm Groq rate limits and Orpheus TTS latency are acceptable for expected concurrency (see `DECISIONS.md`).

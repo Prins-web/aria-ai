@@ -36,4 +36,18 @@ export const api = {
   settings: () => request('/settings'),
   saveSettings: (payload) => request('/settings', { method: 'PUT', body: JSON.stringify(payload) }),
   resetSettings: () => request('/settings/reset', { method: 'POST' }),
+
+  // Groq voice pipeline (key stays on the Express backend)
+  transcribeAudio: (audio, mimeType = 'audio/webm', language) => request('/groq/transcribe', {
+    method: 'POST',
+    body: JSON.stringify({ audio, mime_type: mimeType, language }),
+  }),
+  groqChat: (message, history = [], callId) => request('/groq/chat', {
+    method: 'POST',
+    body: JSON.stringify({ message, history, call_id: callId }),
+  }),
+  groqSpeak: (text, voice) => request('/groq/speak', {
+    method: 'POST',
+    body: JSON.stringify({ text, voice }),
+  }),
 };

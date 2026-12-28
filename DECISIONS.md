@@ -18,6 +18,7 @@
 **Alternatives rejected:**
 - *Dashboard-only assistant with hardcoded prompt*: cannot reflect saved Control Panel settings without a manual dashboard edit per change.
 - *Mid-call voice/speed mutation via `vapi.send()`*: checked the official SDK (`@vapi-ai/web@3.1.1` `VapiClientToServerMessage` supports only `add-message`, `control`, `say`, `end-call`) and [Live Call Control docs](https://docs.vapi.ai/calls/call-features.md), which explicitly state: *"There's no action to change the model, voice, or prompt mid-call."* The Control Panel therefore saves settings for the **next call** and says so explicitly in the UI.
+- *TTS speed as a numeric provider parameter*: Vapi Voices V2 does not expose a direct `speed` multiplier in its voice config, so the 0.7x–1.3x slider is applied as a pacing instruction in the system prompt (and as `speechSynthesis.rate` for the browser voice preview), rather than claiming a provider-native speed control that does not exist.
 
 ### 2. Authoritative business rules in Express + Vapi server-side `tool-calls` webhook
 

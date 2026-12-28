@@ -1,0 +1,25 @@
+{
+  "name": "agent",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "dev": "node agent.js dev",
+    "start": "node agent.js start",
+    "download": "node agent.js download-files"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "dependencies": {
+    "@livekit/agents": "^1.12.1",
+    "@livekit/agents-plugin-livekit": "^1.12.1",
+    "@livekit/agents-plugin-openai": "^1.12.1",
+    "@livekit/agents-plugin-sarvam": "^1.12.1",
+    "@livekit/agents-plugin-silero": "^1.12.1",
+    "dotenv": "^18.0.10",
+    "zod": "^4.6.7"
+  }
+}

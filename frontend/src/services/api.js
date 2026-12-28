@@ -1,0 +1,39 @@
+const BASE = import.meta.env.VITE_API_BASE_URL || '/api';
+
+async function request(path, options = {}) {
+  let res;
+  try {
+    res = await fetch(`${BASE}${path}`, {
+      headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
+      ...options,
+    });
+  } catch (err) {
+    throw new Error('Cannot reach ARIA backend. Check that the server is running.');
+  }
+  let data = {};
+  try { data = await res.json(); } catch { /* non-json */ }
+  if (!res.ok) {
+    throw new Error(data?.error?.message || `Request failed (${res.status})`);
+  }
+  return data;
+}
+
+export const api = {
+  status: () => request('/health'),
+  analytics: () => request('/analytics'),
+  orders: (q = '') => request(`/orders${q ? `?q=${encodeURIComponent(q)}` : ''}`),
+  resetOrders: () => request('/orders/reset', { method: 'POST' }),
+  calls: (filters = {}) => {
+    const params = new URLSearchParams(Object.entries(filters).filter(([, v]) => v));
+    return request(`/calls${params.toString() ? `?${params}` : ''}`);
+  },
+  call: (id) => request(`/calls/${encodeURIComponent(id)}`),
+  createCall: (payload) => request('/calls', { method: 'POST', body: JSON.stringify(payload) }),
+  updateCall: (id, patch) => request(`/calls/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(patch) }),
+  appendTranscript: (id, entry) => request(`/calls/${encodeURIComponent(id)}/transcripts`, { method: 'POST', body: JSON.stringify(entry) }),
+  handoffs: (status) => request(`/handoffs${status ? `?status=${encodeURIComponent(status)}` : ''}`),
+  updateHandoffStatus: (id, status) => request(`/handoffs/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ status }) }),
+  settings: () => request('/settings'),
+  saveSettings: (payload) => request('/settings', { method: 'PUT', body: JSON.stringify(payload) }),
+  resetSettings: () => request('/settings/reset', { method: 'POST' }),
+};

@@ -1,0 +1,31 @@
+flowchart TB
+  subgraph Client["Browser (Vercel: React + Vite + Tailwind)"]
+    UI["ARIA UI: Dashboard, Live Voice, Control Panel, Orders, History, Handoffs, Settings"]
+    Hook["useVapiCall: events, waveform, transcript, response time"]
+    SDK["@vapi-ai/web"]
+    UI --> Hook --> SDK
+  end
+
+  subgraph Vapi["Vapi AI Platform"]
+    STT["Deepgram Nova 3 (multi)"]
+    LLM["OpenAI gpt-4o (ARIA personality + policies)"]
+    TTS["Vapi Voices V2 (Naina / Sagar / Layla)"]
+    FN["Function Tools (server.url)"]
+    STT --> LLM --> TTS
+    LLM --> FN
+  end
+
+  subgraph Backend["Express REST API (Render: Node.js)"]
+    MW["Helmet + CORS + Zod + optional x-vapi-secret"]
+    API["/api/orders, /api/calls, /api/handoffs, /api/settings, /api/analytics, /api/vapi/tools"]
+    POL["Policies + Verification + Tool execution"]
+    STORE["Store interface: SupabaseStore | MemoryStore"]
+    MW --> API --> POL --> STORE
+  end
+
+  DB[("Supabase PostgreSQL: orders, calls, call_transcripts, agent_settings, handoffs (RLS anon revoked)")]
+
+  SDK <-->|WebRTC audio + events| Vapi
+  FN -->|POST tool-calls / 200 results| API
+  UI -->|REST /api| MW
+  STORE -->|service_role key| DB

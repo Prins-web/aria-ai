@@ -1,0 +1,167 @@
+import { test, before, after, beforeEach } from 'node:test';
+import assert from 'node:assert/strict';
+import { createApp } from '../src/index.js';
+import { getStore } from '../src/db/index.js';
+import { POLICIES, getPolicyResponse } from '../src/services/policies.js';
+
+let server;
+let base;
+
+before(async () => {
+  const app = createApp();
+  await new Promise((resolve) => { server = app.listen(0, resolve); });
+  base = `http://127.0.0.1:${server.address().port}/api`;
+});
+
+after(async () => {
+  await new Promise((resolve) => server.close(resolve));
+});
+
+beforeEach(() => {
+  getStore().reset();
+});
+
+async function api(path, body, method = 'POST') {
+  const res = await fetch(`${base}${path}`, {
+    method,
+    headers: { 'Content-Type': 'application/json' },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  return { status: res.status, data: await res.json() };
+}
+
+test('1. Correct order verification returns private details', async () => {
+  const { status, data } = await api('/tools/get_order_details', { order_id: 'ORD-101', phone_last_four: '4321' });
+  assert.equal(status, 200);
+  assert.equal(data.result.verified, true);
+  assert.equal(data.result.order.customer_name, 'Priya Sharma');
+  assert.equal(data.result.order.price, 699);
+  assert.equal(data.result.order.courier, 'BlueDart BD-982103');
+});
+
+test('2. Incorrect phone verification hides private details', async () => {
+  const { data } = await api('/tools/get_order_details', { order_id: 'ORD-101', phone_last_four: '9999' });
+  assert.equal(data.result.verified, false);
+  assert.equal(data.result.order, undefined);
+});
+
+test('3. Invalid order ID returns found:false', async () => {
+  const { data } = await api('/tools/get_order_details', { order_id: 'ORD-999', phone_last_four: '4321' });
+  assert.equal(data.result.found, false);
+  assert.equal(data.result.verified, false);
+});
+
+test('4. Successful ORD-103 cancellation (Processing)', async () => {
+  const { status, data } = await api('/tools/cancel_order', {
+    order_id: 'ORD-103', phone_last_four: '1177', verified: true, confirmed: true,
+  });
+  assert.equal(status, 200);
+  assert.equal(data.result.success, true);
+  assert.equal(data.result.status, 'Cancelled');
+  const order = await getStore().getOrderById('ORD-103');
+  assert.equal(order.status, 'Cancelled');
+});
+
+for (const [id, phone] of [
+  ['ORD-101', '4321'], ['ORD-102', '8890'], ['ORD-104', '5602'], ['ORD-105', '7345'], ['ORD-106', '2468'],
+]) {
+  test(`Rejected cancellation for ${id}`, async () => {
+    const { status, data } = await api('/tools/cancel_order', {
+      order_id: id, phone_last_four: phone, verified: true, confirmed: true,
+    });
+    assert.equal(status, 409);
+    assert.equal(data.result.success, false);
+    assert.equal(data.result.code, 'NOT_CANCELLABLE');
+    assert.notEqual(data.result.currentStatus, 'Cancelled');
+    const order = await getStore().getOrderById(id);
+    assert.notEqual(order.status, 'Cancelled');
+  });
+}
+
+test('Cancellation rejected without verification or confirmation', async () => {
+  const noVerify = await api('/tools/cancel_order', { order_id: 'ORD-103', verified: false, confirmed: true });
+  assert.equal(noVerify.data.result.code, 'NOT_VERIFIED');
+  const noConfirm = await api('/tools/cancel_order', { order_id: 'ORD-103', verified: true, confirmed: false });
+  assert.equal(noConfirm.data.result.code, 'CONFIRMATION_REQUIRED');
+});
+
+test('10-14. Business policy answers are exact and enforced server-side', () => {
+  assert.equal(POLICIES.shipping.rule(499).shippingFee, 0);
+  assert.equal(POLICIES.shipping.rule(450).shippingFee, 50);
+  assert.match(getPolicyResponse('Is shipping free?', 699).message, /3–5 business days/);
+  assert.match(getPolicyResponse('Can I return the serum?').message, /7 days/);
+  assert.match(getPolicyResponse('The bottle arrived damaged').message, /48 hours/);
+  assert.match(getPolicyResponse('Can I get a discount?').message, /manager/);
+  assert.match(getPolicyResponse('Will this cure my acne?').message, /doctor/);
+  assert.equal(POLICIES.cod.rule(2500).available, true);
+  assert.equal(POLICIES.cod.rule(2799).available, false);
+});
+
+test('13. transfer_to_human creates handoff and shows on dashboard analytics', async () => {
+  const { status, data } = await api('/tools/transfer_to_human', {
+    reason: 'Complex refund request', summary: 'Customer wants refund for opened item',
+    customer_name: 'Rahul Verma', order_id: 'ORD-102', verified: true,
+  });
+  assert.equal(status, 201);
+  assert.equal(data.result.success, true);
+  const analytics = await api('/analytics', null, 'GET');
+  assert.equal(analytics.data.analytics.pendingHandoffs, 1);
+});
+
+test('22. Settings validation and persistence', async () => {
+  const bad = await api('/settings', { speaking_speed: 2.0, tone: 'Friendly', voice: 'Naina', language: 'Auto', reply_length: 'Short' }, 'PUT');
+  assert.equal(bad.status, 400);
+  const good = await api('/settings', {
+    speaking_speed: 1.2, tone: 'Empathetic', voice: 'Sagar', language: 'Hindi', reply_length: 'Detailed', custom_instructions: 'Be concise',
+  }, 'PUT');
+  assert.equal(good.status, 200);
+  assert.equal(good.data.settings.tone, 'Empathetic');
+  const saved = await api('/settings', null, 'GET');
+  assert.equal(saved.data.settings.speaking_speed, 1.2);
+  const reset = await api('/settings/reset');
+  assert.equal(reset.data.settings.speaking_speed, 1.0);
+});
+
+test('23. Call history + transcript persistence and analytics from real records', async () => {
+  const callRes = await api('/calls', { language: 'Hinglish', customer_intent: 'order_status', resolution_status: 'resolved' });
+  const callId = callRes.data.call.id;
+  await api(`/calls/${callId}/transcripts`, { role: 'user', text: 'Mera order kahan hai?' });
+  await api(`/calls/${callId}/transcripts`, { role: 'assistant', text: 'Let me verify your order.' });
+  const fetched = await api(`/calls/${callId}`, null, 'GET');
+  assert.equal(fetched.data.call.transcripts.length, 2);
+  const analytics = await api('/analytics', null, 'GET');
+  assert.equal(analytics.data.analytics.totalCalls, 1);
+  assert.equal(analytics.data.analytics.resolutionRate, 100);
+  assert.equal(analytics.data.analytics.topIntents[0].intent, 'order_status');
+  assert.equal(analytics.data.analytics.languageDistribution[0].language, 'Hinglish');
+});
+
+test('Vapi tool-calls webhook returns HTTP 200 with flat-string results', async () => {
+  const { status, data } = await api('/vapi/tools', {
+    message: {
+      type: 'tool-calls',
+      call: { id: 'call-test-123' },
+      toolCallList: [
+        { id: 'tc-1', type: 'function', function: { name: 'get_order_details', arguments: { order_id: 'ORD-103', phone_last_four: '1177' } } },
+        { id: 'tc-2', type: 'function', function: { name: 'cancel_order', arguments: { order_id: 'ORD-101', phone_last_four: '4321', verified: true, confirmed: true } } },
+      ],
+    },
+  });
+  assert.equal(status, 200);
+  assert.equal(data.results.length, 2);
+  assert.equal(data.results[0].toolCallId, 'tc-1');
+  assert.equal(typeof data.results[0].result, 'string');
+  assert.equal(JSON.parse(data.results[0].result).verified, true);
+  assert.equal(JSON.parse(data.results[1].result).code, 'NOT_CANCELLABLE');
+  const call = await getStore().getCall('call-test-123');
+  assert.ok(call);
+  assert.deepEqual(call.tools_used, ['get_order_details', 'cancel_order']);
+});
+
+test('25. Demo data reset restores 6 original orders', async () => {
+  await api('/tools/cancel_order', { order_id: 'ORD-103', verified: true, confirmed: true });
+  await api('/orders/reset');
+  const orders = await api('/orders', null, 'GET');
+  assert.equal(orders.data.orders.length, 6);
+  assert.equal(orders.data.orders.find((o) => o.order_id === 'ORD-103').status, 'Processing');
+});

@@ -1,0 +1,7 @@
+body { margin: 0; font-family: 'Trebuchet MS', sans-serif; background: #eef4f0; color: #173a2f; }
+main { max-width: 30rem; margin: 0 auto; padding: 4rem 1.5rem; }
+h1 { font: 2.2rem Georgia, serif; }
+button { font: inherit; padding: 0.8rem 1.6rem; border: 0; border-radius: 2rem; background: #173a2f; color: #fff; cursor: pointer; }
+button:focus-visible { outline: 3px solid #d9728a; }
+.status { font-size: 1.4rem; }
+.error { color: #9b1c31; }

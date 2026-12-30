@@ -1,6 +1,6 @@
 flowchart TB
   subgraph Client["Browser (Vercel: React + Vite + Tailwind, no secrets)"]
-    UI["ARIA UI: Dashboard, Live Voice, Control Panel, Orders, History, Handoffs, Settings"]
+    UI["ARIA UI: Dashboard, Live Voice, Control Panel, Orders, History, Handoffs, Settings (GROQ API KEY HERE)"]
     Hook["useVoiceAgent: MediaRecorder, VAD, waveform, transcript, latency"]
     Audio["Web Audio analyser + WAV playback + browser hi-IN TTS fallback"]
     UI --> Hook --> Audio
@@ -8,16 +8,14 @@ flowchart TB
 
   subgraph Backend["Express REST API (Render: Node.js, GROQ_API_KEY server-side)"]
     MW["Helmet + CORS + Zod"]
-    API["/api/groq/transcribe, /api/groq/chat, /api/groq/speak, /api/orders, /api/calls, /api/handoffs, /api/settings, /api/analytics"]
+    API["/api/groq/key, /api/groq/transcribe, /api/groq/chat, /api/groq/speak, /api/orders, /api/calls, /api/handoffs, /api/settings, /api/analytics"]
     POL["ariaPrompt + Policies + Verification + 3 server-side tools"]
-    STORE["Store interface: SupabaseStore | MemoryStore"]
+    STORE["MemoryStore: 6 seeded orders, calls, transcripts, handoffs, settings"]
     MW --> API --> POL --> STORE
   end
 
-  Groq[("Groq API: whisper-large-v3-turbo STT, llama-3.3-70b-versatile + tools, Orpheus English TTS")]
-  DB[("Supabase PostgreSQL: orders, calls, call_transcripts, agent_settings, handoffs (RLS anon revoked)")]
+  Groq[("Groq API: whisper-large-v3-turbo STT, openai/gpt-oss-120b + tools, Orpheus English TTS")]
 
   Hook -->|"base64 audio / text"| MW
   POL <-->|"HTTPS Bearer GROQ_API_KEY"| Groq
   Audio -->|"WAV chunks"| Hook
-  STORE -->|"service_role key"| DB

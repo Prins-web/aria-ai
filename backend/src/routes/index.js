@@ -18,6 +18,8 @@ router.get('/orders', asyncHandler(orders.getOrders));
 router.post('/orders/reset', asyncHandler(orders.resetOrders));
 
 // Groq voice pipeline (key stays server-side)
+router.put('/groq/key', asyncHandler(groq.putKey));
+router.delete('/groq/key', asyncHandler(groq.deleteKey));
 router.get('/groq/tools', groq.getToolDefinitions);
 router.post('/groq/transcribe', asyncHandler(groq.transcribe));
 router.post('/groq/chat', asyncHandler(groq.chat));

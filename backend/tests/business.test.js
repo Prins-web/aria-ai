@@ -4,6 +4,7 @@ import { createApp } from '../src/index.js';
 import { getStore } from '../src/db/index.js';
 import { POLICIES, getPolicyResponse } from '../src/services/policies.js';
 import { setGroqFetch, splitSpeechChunks } from '../src/services/groqService.js';
+import { env } from '../src/config/env.js';
 
 let server;
 let base;
@@ -148,9 +149,18 @@ function mockGroqResponse(payload, { bytes } = {}) {
 
 test('Groq endpoints fail honestly when GROQ_API_KEY is missing', async () => {
   setGroqFetch(globalThis.fetch);
-  const { status, data } = await api('/groq/chat', { message: 'What are your shipping charges?' });
-  assert.equal(status, 503);
-  assert.equal(data.error.code, 'GROQ_NOT_CONFIGURED');
+  const savedProcessKey = process.env.GROQ_API_KEY;
+  const savedEnvKey = env.groqApiKey;
+  process.env.GROQ_API_KEY = '';
+  env.groqApiKey = '';
+  try {
+    const { status, data } = await api('/groq/chat', { message: 'What are your shipping charges?' });
+    assert.equal(status, 503);
+    assert.equal(data.error.code, 'GROQ_NOT_CONFIGURED');
+  } finally {
+    process.env.GROQ_API_KEY = savedProcessKey;
+    env.groqApiKey = savedEnvKey;
+  }
 });
 
 test('Groq chat loop executes get_order_details server-side and returns verified reply', async () => {
@@ -231,4 +241,74 @@ test('25. Demo data reset restores 6 original orders', async () => {
   const orders = await api('/orders', null, 'GET');
   assert.equal(orders.data.orders.length, 6);
   assert.equal(orders.data.orders.find((o) => o.order_id === 'ORD-103').status, 'Processing');
+});
+
+test('Groq key endpoint rejects placeholders and invalid keys', async () => {
+  const savedProcessKey = process.env.GROQ_API_KEY;
+  const savedEnvKey = env.groqApiKey;
+  process.env.GROQ_API_KEY = '';
+  env.groqApiKey = '';
+  try {
+    const bad = await api('/groq/key', { apiKey: 'GROQ_API_KEY_HERE' }, 'PUT');
+    assert.equal(bad.status, 400);
+    assert.equal(bad.data.error.code, 'INVALID_GROQ_KEY');
+    const health = await api('/health', null, 'GET');
+    assert.equal(health.data.config.groqConfigured, false);
+  } finally {
+    process.env.GROQ_API_KEY = savedProcessKey;
+    env.groqApiKey = savedEnvKey;
+  }
+});
+
+test('Groq key endpoint verifies, saves server-side, masks key and applies live', async () => {
+  const { mkdtempSync, writeFileSync, readFileSync, rmSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+
+  const dir = mkdtempSync(join(tmpdir(), 'aria-key-test-'));
+  const envFile = join(dir, '.env');
+  writeFileSync(envFile, 'PORT=4000\nSUPABASE_URL=https://old.supabase.co\nSUPABASE_SERVICE_ROLE_KEY=old\n');
+  process.env.ARIA_ENV_FILE = envFile;
+
+  const originalFetch = globalThis.fetch;
+  const savedProcessKey = process.env.GROQ_API_KEY;
+  const savedEnvKey = env.groqApiKey;
+  globalThis.fetch = async (url, init) => {
+    if (String(url).includes('api.groq.com')) {
+      assert.match(url, /api\.groq\.com\/openai\/v1\/models$/);
+      assert.equal(init.headers.Authorization, 'Bearer gsk_testkey1234567890abcd');
+      return { ok: true, status: 200 };
+    }
+    return originalFetch(url, init);
+  };
+
+  try {
+    const res = await api('/groq/key', { apiKey: 'gsk_testkey1234567890abcd' }, 'PUT');
+    assert.equal(res.status, 200);
+    assert.equal(res.data.ok, true);
+    assert.equal(res.data.verified, true);
+    assert.equal(res.data.config.groqConfigured, true);
+    assert.equal(res.data.keyHint, 'gsk_tes••••••••abcd');
+    assert.ok(!res.data.keyHint.includes('1234567890'));
+
+    const file = readFileSync(envFile, 'utf8');
+    assert.match(file, /GROQ_API_KEY=gsk_testkey1234567890abcd/);
+    assert.doesNotMatch(file, /SUPABASE_/);
+
+    const health = await api('/health', null, 'GET');
+    assert.equal(health.data.config.groqConfigured, true);
+    assert.equal(health.data.config.groqKeyHint, 'gsk_tes••••••••abcd');
+
+    const cleared = await api('/groq/key', null, 'DELETE');
+    assert.equal(cleared.status, 200);
+    assert.equal(cleared.data.config.groqConfigured, false);
+    assert.match(readFileSync(envFile, 'utf8'), /GROQ_API_KEY=\s*$/m);
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (savedProcessKey === undefined) delete process.env.GROQ_API_KEY;
+    else process.env.GROQ_API_KEY = savedProcessKey;
+    env.groqApiKey = savedEnvKey;
+    delete process.env.ARIA_ENV_FILE;
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

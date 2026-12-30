@@ -4,7 +4,10 @@ import {
   Smile, Briefcase, HeartHandshake, Globe, MessageSquareText, Sparkles,
 } from 'lucide-react';
 import { api } from '../services/api.js';
-import { VOICES, browserSpeak } from '../services/groqVoices.js';
+import {
+  VOICES, speakWithBrowser, getBrowserVoiceName, pickHindiFemaleVoice,
+  transliterateHindi, cleanForSpeech,
+} from '../services/groqVoices.js';
 import { LoadingState } from '../components/UI.jsx';
 
 const TONES = [
@@ -21,6 +24,7 @@ export default function ControlPanel({ settings, setSettings, callActive, onNavi
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const [previewing, setPreviewing] = useState('');
+  const [hindiMode, setHindiMode] = useState(() => localStorage?.getItem('aria:hindi-voice-mode') || 'native');
 
   useEffect(() => { if (settings) setDraft(settings); }, [settings]);
 
@@ -59,14 +63,40 @@ export default function ControlPanel({ settings, setSettings, callActive, onNavi
     } catch (err) { setError(err.message); } finally { setSaving(false); }
   };
 
-  const preview = (voice) => {
-    browserSpeak(voice.sample, {
-      lang: 'en-IN',
-      rate: Number(draft.speaking_speed) || 1,
-      onStart: () => setPreviewing(voice.id),
-      onEnd: () => setPreviewing(''),
-      onError: () => { setPreviewing(''); setError('Browser speech preview is not supported in this browser.'); },
-    });
+  const preview = async (voice) => {
+    if (!('speechSynthesis' in window)) {
+      setError('Browser speech preview is not supported in this browser.');
+      return;
+    }
+    setPreviewing(voice.id);
+    try {
+      await speakWithBrowser(voice.sample, {
+        lang: 'en-IN',
+        rate: Number(draft.speaking_speed) || 1,
+      });
+    } finally {
+      setPreviewing('');
+    }
+  };
+
+  const changeHindiMode = (mode) => {
+    setHindiMode(mode);
+    try { localStorage.setItem('aria:hindi-voice-mode', mode); } catch { /* ignore */ }
+  };
+
+  const testHindi = async () => {
+    const sample = 'नमस्ते, मैं आरिया हूँ। आपके ऑर्डर की स्थिति क्या है? कृपया आख़िरी चार अंक बताएं!';
+    const hv = hindiMode === 'native' ? pickHindiFemaleVoice() : null;
+    const text = cleanForSpeech(hv ? sample : transliterateHindi(sample), Boolean(hv));
+    setPreviewing('hindi');
+    try {
+      await speakWithBrowser(text, {
+        lang: hv ? hv.lang : 'en-IN',
+        rate: Number(draft?.speaking_speed) || 1,
+      });
+    } finally {
+      setPreviewing('');
+    }
   };
 
   return (
@@ -131,7 +161,7 @@ export default function ControlPanel({ settings, setSettings, callActive, onNavi
         {/* Voices */}
         <div className="card p-5">
           <div className="mb-1 flex items-center gap-2 text-sm font-bold text-white"><SlidersHorizontal className="h-4 w-4 text-blue-300" /> Voice Profile</div>
-          <p className="mb-4 text-[11px] text-slate-500">Groq Orpheus English voices · Hindi uses the browser hi-IN voice</p>
+          <p className="mb-4 text-[11px] text-slate-500">Female voice for Aria · English: {getBrowserVoiceName('en-IN')} · Hindi: {getBrowserVoiceName('hi-IN')} · Orpheus: Hannah / Diana</p>
           <div className="space-y-2.5">
             {VOICES.map((v) => (
               <div
@@ -159,7 +189,44 @@ export default function ControlPanel({ settings, setSettings, callActive, onNavi
               </div>
             ))}
           </div>
-          <p className="mt-3 text-[10px] text-slate-500">Preview uses your browser's speech synthesis as a sample. The live call uses the selected Groq Orpheus voice (or browser hi-IN voice for Hindi).</p>
+          <div className="mt-4 rounded-xl border border-white/[0.07] bg-navy-950/50 p-3">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-xs font-semibold text-white">Hindi female voice</p>
+              <button
+                type="button"
+                onClick={testHindi}
+                className="btn-ghost px-2.5 py-1 text-[11px]"
+                aria-label="Test Hindi voice"
+              >
+                <Play className={`h-3 w-3 ${previewing === 'hindi' ? 'text-emerald-300' : 'text-violet-300'}`} />
+                {previewing === 'hindi' ? 'Playing' : 'Test Hindi'}
+              </button>
+            </div>
+            <p className="mt-1 text-[10px] text-slate-500">
+              Active: {hindiMode === 'native' && pickHindiFemaleVoice() ? pickHindiFemaleVoice().name : 'Romanized Hindi via ' + getBrowserVoiceName('en-IN')}
+            </p>
+            <div className="mt-2 grid grid-cols-2 gap-2">
+              {[
+                { id: 'native', label: 'Native Hindi' },
+                { id: 'romanized', label: 'Romanized Hindi' },
+              ].map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => changeHindiMode(m.id)}
+                  className={`rounded-lg border px-2 py-1.5 text-[11px] transition-all ${
+                    hindiMode === m.id
+                      ? 'border-violet-500/60 bg-violet-500/15 text-white'
+                      : 'border-white/[0.07] text-slate-400 hover:border-white/20'
+                  }`}
+                >
+                  {m.label}
+                </button>
+              ))}
+            </div>
+            <p className="mt-2 text-[10px] text-slate-500">Punctuation is stripped before speaking. If your browser's Hindi voice only reads symbols, switch to Romanized Hindi.</p>
+          </div>
+          <p className="mt-3 text-[10px] text-slate-500">Preview uses your browser's female voice ({getBrowserVoiceName('en-IN')}). The live call uses the selected Groq female voice when Orpheus is enabled, and this browser female voice for Hindi or fallback.</p>
         </div>
 
         {/* Language + reply length */}

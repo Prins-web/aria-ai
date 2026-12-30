@@ -1,0 +1,10 @@
+.env
+.env.*
+!.env.example
+backend/.env
+archive/
+supabase/
+docs/
+backend/tests/
+*.log
+.DS_Store

@@ -4,10 +4,12 @@ async function request(path, options = {}) {
   let res;
   try {
     res = await fetch(`${BASE}${path}`, {
-      headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
       ...options,
+      headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
+      signal: options.signal || AbortSignal.timeout(35000),
     });
   } catch (err) {
+    if (err?.name === 'TimeoutError') throw new Error('Groq request timed out. Please try again.');
     throw new Error('Cannot reach ARIA backend. Check that the server is running.');
   }
   let data = {};
@@ -38,6 +40,8 @@ export const api = {
   resetSettings: () => request('/settings/reset', { method: 'POST' }),
 
   // Groq voice pipeline (key stays on the Express backend)
+  saveGroqKey: (apiKey) => request('/groq/key', { method: 'PUT', body: JSON.stringify({ apiKey }) }),
+  clearGroqKey: () => request('/groq/key', { method: 'DELETE' }),
   transcribeAudio: (audio, mimeType = 'audio/webm', language) => request('/groq/transcribe', {
     method: 'POST',
     body: JSON.stringify({ audio, mime_type: mimeType, language }),

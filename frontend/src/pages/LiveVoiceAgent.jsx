@@ -2,8 +2,10 @@ import { useEffect, useRef } from 'react';
 import {
   Mic, MicOff, PhoneOff, Radio, Activity, AlertTriangle,
   Ear, Brain, Volume2, Zap, ShieldCheck, Languages, Settings2,
+  Sparkles, ArrowRight,
 } from 'lucide-react';
 import Waveform from '../components/Waveform.jsx';
+import GroqKeySetup from '../components/GroqKeySetup.jsx';
 import { useVoiceAgent } from '../hooks/useVoiceAgent.js';
 
 const STATUS_META = {
@@ -13,7 +15,13 @@ const STATUS_META = {
   speaking: { label: 'Speaking', icon: Volume2, color: 'text-emerald-300', ring: 'ring-emerald-500/40' },
 };
 
-export default function LiveVoiceAgent({ settings, onNavigate }) {
+const PIPELINE = [
+  { key: 'listening', label: 'Whisper STT', detail: 'Speech → text', icon: Ear },
+  { key: 'thinking', label: 'Groq LLM + Tools', detail: 'Policy-checked reply', icon: Brain },
+  { key: 'speaking', label: 'Aria Female Voice', detail: 'Reply → voice', icon: Volume2 },
+];
+
+export default function LiveVoiceAgent({ settings, config, onConfigChange, onNavigate }) {
   const call = useVoiceAgent(settings);
   const transcriptEndRef = useRef(null);
 
@@ -23,23 +31,12 @@ export default function LiveVoiceAgent({ settings, onNavigate }) {
 
   const meta = STATUS_META[call.status] || STATUS_META.idle;
   const StatusIcon = meta.icon;
+  const keyReady = config ? config.groqConfigured : call.configured;
 
   return (
     <div className="space-y-6">
-      {!call.checkingConfig && !call.configured && (
-        <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-4">
-          <div className="flex items-start gap-3">
-            <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-300" />
-            <div className="text-xs leading-relaxed text-amber-100/90">
-              <p className="font-semibold text-amber-200">Groq API key not configured</p>
-              <p className="mt-1">
-                Add <code className="rounded bg-black/30 px-1.5 py-0.5 font-mono">GROQ_API_KEY</code> to
-                <code className="mx-1 rounded bg-black/30 px-1.5 py-0.5 font-mono">backend/.env</code>
-                and restart the backend to enable real voice calls. The key stays server-side and is never exposed to the browser.
-              </p>
-            </div>
-          </div>
-        </div>
+      {!call.checkingConfig && !keyReady && (
+        <GroqKeySetup compact config={config || { groqConfigured: call.configured }} onSaved={onConfigChange} />
       )}
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-5">
@@ -48,9 +45,11 @@ export default function LiveVoiceAgent({ settings, onNavigate }) {
           <div className="pointer-events-none absolute -top-24 left-1/2 h-64 w-64 -translate-x-1/2 rounded-full bg-violet-600/15 blur-3xl" />
           <div className="relative flex items-center justify-between">
             <div>
-              <p className="text-xs font-semibold uppercase tracking-widest text-violet-300">Live Voice Agent</p>
+              <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-widest text-violet-300">
+                <Sparkles className="h-3.5 w-3.5" /> Live Voice Agent
+              </p>
               <h2 className="mt-1 text-2xl font-bold text-white">Talk to Aria</h2>
-              <p className="mt-1 text-xs text-slate-400">English · Hindi · Hinglish — Groq Whisper STT · Groq LLM · Orpheus TTS</p>
+              <p className="mt-1 text-xs text-slate-400">English · Hindi · Hinglish — powered by your Groq API key</p>
             </div>
             <span className={`badge ring-1 ${call.connected ? 'bg-emerald-500/15 text-emerald-300 ring-emerald-500/30' : 'bg-white/5 text-slate-400 ring-white/10'}`}>
               <span className={`h-1.5 w-1.5 rounded-full ${call.connected ? 'bg-emerald-400 animate-pulse' : 'bg-slate-500'}`} />
@@ -58,7 +57,28 @@ export default function LiveVoiceAgent({ settings, onNavigate }) {
             </span>
           </div>
 
-          <div className="relative my-7 flex flex-col items-center">
+          {/* Groq pipeline visualization */}
+          <div className="relative mt-6 grid grid-cols-3 gap-2">
+            {PIPELINE.map(({ key, label, detail, icon: Icon }, idx) => {
+              const active = call.connected && call.status === key;
+              return (
+                <div key={key} className={`relative rounded-xl border px-3 py-2.5 transition-all duration-300 ${
+                  active
+                    ? 'border-violet-400/50 bg-violet-500/15 shadow-glow'
+                    : 'border-white/[0.06] bg-white/[0.02]'
+                }`}>
+                  <div className="flex items-center gap-2">
+                    <Icon className={`h-4 w-4 shrink-0 ${active ? 'text-violet-200' : 'text-slate-500'}`} />
+                    <p className={`truncate text-[11px] font-semibold ${active ? 'text-white' : 'text-slate-300'}`}>{label}</p>
+                  </div>
+                  <p className="mt-0.5 truncate text-[10px] text-slate-500">{detail}</p>
+                  {idx < 2 && <ArrowRight className="absolute -right-2.5 top-1/2 hidden h-3.5 w-3.5 -translate-y-1/2 text-slate-600 sm:block" />}
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="relative my-8 flex flex-col items-center">
             <div className="relative">
               {call.connected && (
                 <span className="absolute inset-0 rounded-full bg-violet-500/30 animate-pulseRing" />
@@ -81,7 +101,7 @@ export default function LiveVoiceAgent({ settings, onNavigate }) {
               {call.connecting ? 'Connecting…' : call.connected ? meta.label : 'Ready to start'}
             </div>
             <p className="mt-2 text-xs text-slate-500">
-              {call.connected ? 'Speak naturally. You can interrupt Aria at any time.' : 'Click the microphone to begin a real voice conversation'}
+              {call.connected ? 'Speak naturally. Aria will finish each full reply before listening again.' : 'Click the microphone to begin a real voice conversation'}
             </p>
           </div>
 
@@ -126,7 +146,7 @@ export default function LiveVoiceAgent({ settings, onNavigate }) {
             <span className="badge bg-violet-500/15 text-violet-300">{call.transcripts.length} turns</span>
           </div>
 
-          <div className="mt-4 flex-1 space-y-3 overflow-y-auto pr-1" style={{ maxHeight: 430 }}>
+          <div className="mt-4 flex-1 space-y-3 overflow-y-auto pr-1" style={{ maxHeight: 460 }}>
             {call.transcripts.length === 0 ? (
               <div className="flex h-64 flex-col items-center justify-center text-center text-xs text-slate-500">
                 <MicOff className="mb-3 h-8 w-8 text-slate-600" />
@@ -156,7 +176,7 @@ export default function LiveVoiceAgent({ settings, onNavigate }) {
             <div className="flex items-center gap-2"><Languages className="h-3.5 w-3.5 text-violet-300" /> Language: {settings?.language || 'Auto'} (auto-detect STT)</div>
             <div className="flex items-center gap-2"><Settings2 className="h-3.5 w-3.5 text-blue-300" /> Voice: {settings?.voice || 'Hannah'} · {settings?.tone || 'Friendly'} · {settings?.speaking_speed || 1.0}x</div>
             <div className="flex items-center gap-2"><ShieldCheck className="h-3.5 w-3.5 text-emerald-300" /> Order details require phone verification</div>
-            <button className="text-violet-300 hover:text-violet-200" onClick={() => onNavigate('control')}>Adjust agent settings →</button>
+            <button className="font-semibold text-violet-300 hover:text-violet-200" onClick={() => onNavigate('control')}>Adjust agent settings →</button>
           </div>
         </div>
       </div>

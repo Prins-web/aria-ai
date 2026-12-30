@@ -21,6 +21,7 @@ const DEFAULT_SETTINGS = {
 export default function App() {
   const [page, setPage] = useState('dashboard');
   const [settings, setSettings] = useState(DEFAULT_SETTINGS);
+  const [config, setConfig] = useState({ groqConfigured: false });
   const [callActive, setCallActive] = useState(false);
 
   const loadSettings = useCallback(async () => {
@@ -32,7 +33,16 @@ export default function App() {
     }
   }, []);
 
-  useEffect(() => { loadSettings(); }, [loadSettings]);
+  const refreshConfig = useCallback(async () => {
+    try {
+      const { config: data } = await api.status();
+      if (data) setConfig(data);
+    } catch {
+      // Backend unreachable; Settings page shows the error clearly.
+    }
+  }, []);
+
+  useEffect(() => { loadSettings(); refreshConfig(); }, [loadSettings, refreshConfig]);
 
   // Keep sidebar call indicator synced with a live Groq voice call via DOM custom events
   useEffect(() => {
@@ -47,14 +57,14 @@ export default function App() {
   }, []);
 
   return (
-    <Layout page={page} setPage={setPage} callActive={callActive}>
+    <Layout page={page} setPage={setPage} callActive={callActive} config={config}>
       {page === 'dashboard' && <Dashboard onNavigate={setPage} />}
-      {page === 'live' && <LiveVoiceAgent settings={settings} onNavigate={setPage} />}
+      {page === 'live' && <LiveVoiceAgent settings={settings} config={config} onConfigChange={setConfig} onNavigate={setPage} />}
       {page === 'control' && <ControlPanel settings={settings} setSettings={setSettings} callActive={callActive} onNavigate={setPage} />}
       {page === 'orders' && <OrderManagement />}
       {page === 'history' && <CallHistory />}
       {page === 'handoffs' && <HumanHandoff />}
-      {page === 'settings' && <SettingsPage />}
+      {page === 'settings' && <SettingsPage config={config} onConfigChange={setConfig} />}
     </Layout>
   );
 }

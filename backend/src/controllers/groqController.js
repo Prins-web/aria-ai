@@ -1,8 +1,10 @@
 import { z } from 'zod';
 import { getStore } from '../db/index.js';
 import { AppError } from '../utils/errors.js';
+import { parseBody } from '../utils/validate.js';
 import { transcribeAudio, chatWithTools, synthesizeSpeech } from '../services/groqService.js';
 import { GROQ_TOOLS } from '../tools/groqTools.js';
+import { saveGroqKey, clearGroqKey } from '../config/groqKey.js';
 
 const transcribeSchema = z.object({
   audio: z.string().min(10),
@@ -21,8 +23,22 @@ const speakSchema = z.object({
   voice: z.string().max(40).default('Hannah'),
 });
 
+const keySchema = z.object({ apiKey: z.string().trim().min(1) });
+
 export function getToolDefinitions(_req, res) {
   res.json({ ok: true, tools: GROQ_TOOLS });
+}
+
+/** Saves the Groq key to backend/.env (server-side only) and applies it live. */
+export async function putKey(req, res) {
+  const { apiKey } = parseBody(keySchema, req.body);
+  const result = await saveGroqKey(apiKey);
+  res.json({ ok: true, message: 'Groq API key saved to backend/.env.', ...result });
+}
+
+export function deleteKey(_req, res) {
+  const result = clearGroqKey();
+  res.json({ ok: true, message: 'Groq API key removed from backend/.env.', ...result });
 }
 
 export async function transcribe(req, res) {

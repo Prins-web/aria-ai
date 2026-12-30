@@ -34,12 +34,12 @@
 
 ## Manual voice scenarios — NOT YET TESTED (requires credentials)
 
-Real voice calls could **not** be executed in this environment because no `GROQ_API_KEY` and no Supabase credentials were supplied. **No live STT, LLM, TTS, or Supabase persistence behavior is claimed as tested.** The mocked Groq tool-loop tests above verify backend orchestration only.
+Real voice calls could **not** be executed in this environment because no `GROQ_API_KEY` was supplied. **No live STT, LLM, or TTS behavior is claimed as tested.** The mocked Groq tool-loop tests above verify backend orchestration only.
 
 To run these 25 scenarios:
-1. Add `GROQ_API_KEY=gsk_...` to `backend/.env` and restart the backend.
-2. (Optional, for persistent DB checks) Add `SUPABASE_URL` + `SUPABASE_SERVICE_ROLE_KEY` to `backend/.env` and run `supabase/migrations/001_initial_schema.sql` then `002_seed_and_reset.sql`.
-3. Start both servers (`npm run dev:backend`, `npm run dev:frontend`), open `http://localhost:5173` in a Chromium-based browser, allow microphone access, and click the mic on **Live Voice Agent**.
+1. Start both servers (`npm run dev:backend`, `npm run dev:frontend`), open `http://localhost:5173` in a Chromium-based browser.
+2. Paste your `gsk_...` key into **GROQ API KEY HERE** on **Settings** (or **Live Voice Agent**) and click **Save & verify key** — or set `GROQ_API_KEY=gsk_...` in `backend/.env`.
+3. Allow microphone access and click the mic on **Live Voice Agent**.
 4. Record pass/fail next to each row below.
 
 | # | Scenario | Say / do | Expected |
@@ -63,12 +63,12 @@ To run these 25 scenarios:
 | 21 | Provider failure | Use an invalid `GROQ_API_KEY` | Groq 502 error surfaced in UI, no silent failure |
 | 22 | Settings persistence | Change speed/tone/voice/language, Save, talk again | Settings persist; next conversation turn uses new config |
 | 23 | Call history persistence | Complete a call, reload, open Call History | Call record + full transcript present |
-| 24 | DB connection failure | Stop backend / wrong Supabase keys | Status page reports failure; error surfaced without crashing UI |
+| 24 | Backend unavailable | Stop backend while UI is open | Status page reports failure; error surfaced without crashing UI |
 | 25 | Demo reset | Cancel ORD-103, click "Reset demo data" | ORD-103 returns to `Processing` |
 
 ## Additional checks before production launch
 
 - Verify `CORS_ORIGIN` contains the exact Vercel origin.
-- Verify no Groq or Supabase secret appears in browser devtools Sources / built `dist/` bundle.
+- Verify no Groq secret appears in browser devtools Sources / built `dist/` bundle.
 - Test two simultaneous calls to confirm separate call records and tool logs.
 - Confirm Groq rate limits and Orpheus TTS latency are acceptable for expected concurrency (see `DECISIONS.md`).

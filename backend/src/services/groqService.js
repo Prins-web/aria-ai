@@ -1,9 +1,8 @@
-import { env } from '../config/env.js';
+import { env, GROQ_BASE, liveGroqKey, hasGroq } from '../config/env.js';
 import { AppError } from '../utils/errors.js';
 import { buildSystemPrompt } from './ariaPrompt.js';
 import { GROQ_TOOLS, executeTool } from '../tools/groqTools.js';
 
-const GROQ_BASE = 'https://api.groq.com/openai/v1';
 const TTS_CHAR_LIMIT = 200; // Groq Orpheus hard limit per request
 
 let fetchImpl = globalThis.fetch;
@@ -12,14 +11,10 @@ export function setGroqFetch(fn) {
   fetchImpl = fn || globalThis.fetch;
 }
 
-function apiKey() {
-  return process.env.GROQ_API_KEY || env.groqApiKey;
-}
-
 function requireGroq() {
-  if (!apiKey()) {
+  if (!hasGroq()) {
     throw new AppError(
-      'GROQ_API_KEY is not configured on the backend. Add it to backend/.env and restart the server to enable voice.',
+      'GROQ_API_KEY is not configured on the backend. Paste your Groq key in Settings or add it to backend/.env to enable voice.',
       503,
       'GROQ_NOT_CONFIGURED'
     );
@@ -28,7 +23,7 @@ function requireGroq() {
 
 async function groqRequest(path, { body, multipart = false, timeoutMs = 30000 } = {}) {
   requireGroq();
-  const headers = { Authorization: `Bearer ${apiKey()}` };
+  const headers = { Authorization: `Bearer ${liveGroqKey()}` };
   if (!multipart) headers['Content-Type'] = 'application/json';
 
   let response;
@@ -81,7 +76,7 @@ export async function transcribeAudio({ audioBase64, mimeType = 'audio/webm', la
   form.append('model', env.groqSttModel);
   form.append('response_format', 'json');
   form.append('temperature', '0');
-  form.append('prompt', 'Aura Skincare customer support call. Order IDs like ORD-101. English, Hindi and Hinglish.');
+  form.append('prompt', 'Aura Skincare customer support call in Hindi, English and Hinglish. Order IDs like ORD-101, ORD-103 and 4-digit phone verification codes like 4321 must be written exactly as digits. Common words: ऑर्डर, पता, फ़ोन, डिलीवरी, रिटर्न, कैंसल, नमस्ते, कृपया, धन्यवाद.');
   if (language && language !== 'Auto') {
     form.append('language', language === 'Hindi' ? 'hi' : 'en');
   }
@@ -114,16 +109,17 @@ export async function chatWithTools({ message, history = [], settings = {}, call
   const toolsUsed = [];
 
   for (let round = 0; round < 4; round += 1) {
-    const res = await groqRequest('/chat/completions', {
-      body: {
-        model: env.groqModel,
-        messages,
-        tools: GROQ_TOOLS,
-        tool_choice: 'auto',
-        temperature: 0.4,
-        max_completion_tokens: 400,
-      },
-    });
+    const body = {
+      model: env.groqModel,
+      messages,
+      tools: GROQ_TOOLS,
+      tool_choice: 'auto',
+      temperature: 0.4,
+      max_completion_tokens: 350,
+    };
+    // gpt-oss reasoning models burn extra latency on medium/high effort by default.
+    if (env.groqModel.startsWith('openai/gpt-oss-')) body.reasoning_effort = 'low';
+    const res = await groqRequest('/chat/completions', { body });
     const data = await res.json();
     const choice = data.choices?.[0]?.message;
     if (!choice) throw new AppError('Groq returned an empty response.', 502, 'GROQ_EMPTY_RESPONSE');

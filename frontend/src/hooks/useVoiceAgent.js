@@ -1,16 +1,21 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../services/api.js';
-import { browserSpeak } from '../services/groqVoices.js';
+import {
+  speakWithBrowser, splitSpeechSentences, cancelBrowserSpeech,
+  pickHindiFemaleVoice, transliterateHindi, cleanForSpeech,
+} from '../services/groqVoices.js';
 
 // Real three-stage voice loop:
 // browser MediaRecorder -> backend /api/groq/transcribe (Groq Whisper)
 // -> /api/groq/chat (Groq LLM + authoritative backend tools)
-// -> /api/groq/speak (Groq Orpheus TTS, or browser hi-IN voice for Hindi).
-const SPEECH_START_THRESHOLD = 0.035;
-const INTERRUPT_THRESHOLD = 0.09;
-const SPEECH_STOP_MS = 1200;
+// -> /api/groq/speak (Groq Orpheus TTS, or browser voice fallback).
+const SPEECH_START_THRESHOLD = 0.015;
+const SPEECH_STOP_MS = 450;
+const MAX_UTTERANCE_MS = 12000;
 const CHECK_IN_MS = 10000;
-const SILENCE_END_MS = 30000;
+const SILENCE_END_MS = 45000;
+const TURN_WATCHDOG_MS = 45000;
+const TTS_BLOCK_MS = 60000;
 const DEVANAGARI = /[\u0900-\u097F]/;
 
 function blobToBase64(blob) {
@@ -90,9 +95,17 @@ export function useVoiceAgent(settings) {
   const historyRef = useRef([]);
   const toolsRef = useRef([]);
   const speechHeardRef = useRef(false);
+  const speechStartAtRef = useRef(0);
   const lastSpeechAtRef = useRef(Date.now());
   const responseStartRef = useRef(null);
   const processTurnRef = useRef(null);
+  const startRecordingRef = useRef(null);
+  const stopRecordingRef = useRef(null);
+  const turnWatchdogRef = useRef(null);
+  const resumeRecordTimerRef = useRef(null);
+  const noiseFloorRef = useRef(0.01);
+  // Remember the Orpheus terms block across page reloads so we never waste a round trip.
+  const ttsBlockedUntilRef = useRef(Number(sessionStorage?.getItem('aria:orpheus-blocked') || 0));
 
   const [configured, setConfigured] = useState(false);
   const [checkingConfig, setCheckingConfig] = useState(true);
@@ -143,95 +156,157 @@ export function useVoiceAgent(settings) {
       try { el.pause(); el.src = ''; } catch { /* ignore */ }
     }
     audioElsRef.current = [];
-    if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+    cancelBrowserSpeech();
     const resolve = playbackResolveRef.current;
     playbackResolveRef.current = null;
     resolve?.();
   }, []);
 
   const playAudioBase64 = useCallback((b64) => new Promise((resolve) => {
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      playbackResolveRef.current = null;
+      resolve();
+    };
     const audio = new Audio(`data:audio/wav;base64,${b64}`);
     audioElsRef.current.push(audio);
-    playbackResolveRef.current = resolve;
-    audio.onended = () => {
-      playbackResolveRef.current = null;
-      resolve();
-    };
-    audio.onerror = () => {
-      playbackResolveRef.current = null;
-      resolve();
-    };
-    audio.play().catch(() => {
-      playbackResolveRef.current = null;
-      resolve();
-    });
+    playbackResolveRef.current = finish;
+    // Never wait forever for onended (autoplay/device issues can suppress it).
+    const timer = setTimeout(() => {
+      try { audio.pause(); } catch { /* ignore */ }
+      finish();
+    }, 20000);
+    audio.onended = finish;
+    audio.onerror = finish;
+    audio.play().catch(finish);
   }), []);
+
+  const speakBrowserChunks = useCallback(async (text, lang, rate) => {
+    // Short utterances avoid Chrome's long-utterance cutoff; cancel only once at the start.
+    let spoken = String(text).replace(/[*_`#~>]/g, '').replace(/\s+/g, ' ').trim();
+    let speakLang = lang;
+    const isHindi = lang.startsWith('hi');
+    if (isHindi) {
+      const hindiVoice = pickHindiFemaleVoice();
+      const mode = localStorage?.getItem('aria:hindi-voice-mode') || 'native';
+      if (hindiVoice && mode !== 'romanized') {
+        speakLang = hindiVoice.lang || 'hi-IN';
+      } else {
+        // No usable Hindi voice (or user chose romanized): female English voice reads romanized Hindi.
+        spoken = transliterateHindi(spoken);
+        speakLang = 'en-IN';
+      }
+    }
+    // Strip punctuation so engines never say "full stop" / "exclamation mark".
+    spoken = cleanForSpeech(spoken, isHindi && speakLang.startsWith('hi'));
+    const chunks = splitSpeechSentences(spoken, 160);
+    for (let i = 0; i < chunks.length; i += 1) {
+      if (!speakingRef.current || !connectedRef.current) break;
+      if (i > 0) {
+        // Wait for Chrome to release the previous utterance before queueing the next.
+        const until = Date.now() + 600;
+        while ('speechSynthesis' in window && window.speechSynthesis.speaking && Date.now() < until) {
+          await new Promise((r) => setTimeout(r, 50));
+        }
+        await new Promise((r) => setTimeout(r, 120));
+        if (!speakingRef.current || !connectedRef.current) break;
+      }
+      await speakWithBrowser(chunks[i], { lang: speakLang, rate, cancelBefore: i === 0 });
+    }
+  }, []);
 
   const speakReply = useCallback(async (text) => {
     if (!connectedRef.current || !text) return;
+    // Pause the mic while Aria talks so her own voice + room noise aren't sent to Whisper.
+    stopRecordingRef.current?.();
+    clearTimeout(resumeRecordTimerRef.current);
     speakingRef.current = true;
     setStatus('speaking');
     const cur = settingsRef.current || {};
     const rate = Number(cur.speaking_speed) || 1;
-    const hindi = DEVANAGARI.test(text) || cur.language === 'Hindi';
+    const lastUserText = [...transcriptsRef.current].reverse().find((t) => t.role === 'user')?.text || '';
+    const hindi = DEVANAGARI.test(text) || cur.language === 'Hindi' || DEVANAGARI.test(lastUserText);
+    const naturalFinish = () => speakingRef.current && connectedRef.current;
 
-    if (hindi) {
-      // Groq Orpheus supports English/Arabic only — use browser hi-IN TTS for Hindi.
-      await new Promise((resolve) => {
-        browserSpeak(text, {
-          lang: 'hi-IN',
-          rate,
-          onEnd: resolve,
-          onError: resolve,
-        });
-      });
-    } else {
-      try {
-        const { chunks } = await api.groqSpeak(text, cur.voice || 'Hannah');
-        for (const b64 of chunks || []) {
-          if (!speakingRef.current || !connectedRef.current) break;
-          await playAudioBase64(b64);
+    try {
+      if (hindi) {
+        // Groq Orpheus supports English/Arabic only — use browser hi-IN TTS for Hindi.
+        await speakBrowserChunks(text, 'hi-IN', rate);
+      } else if (Date.now() < ttsBlockedUntilRef.current) {
+        await speakBrowserChunks(text, 'en-IN', rate);
+      } else {
+        try {
+          const { chunks } = await api.groqSpeak(text, cur.voice || 'Hannah');
+          for (const b64 of chunks || []) {
+            if (!naturalFinish()) break;
+            await playAudioBase64(b64);
+          }
+        } catch (err) {
+          const terms = /terms acceptance/i.test(err.message);
+          if (terms) {
+            ttsBlockedUntilRef.current = Date.now() + TTS_BLOCK_MS;
+            try { sessionStorage.setItem('aria:orpheus-blocked', String(ttsBlockedUntilRef.current)); } catch { /* ignore */ }
+          }
+          setError(terms
+            ? 'Groq Orpheus TTS requires one-time terms acceptance in your Groq console; using your browser voice for now.'
+            : `Groq TTS fallback active: ${err.message}`);
+          if (naturalFinish()) await speakBrowserChunks(text, 'en-IN', rate);
         }
-      } catch (err) {
-        // Fall back to browser TTS so errors are audible and not silent.
-        setError(`Groq TTS fallback active: ${err.message}`);
-        await new Promise((resolve) => {
-          browserSpeak(text, {
-            lang: 'en-IN',
-            rate,
-            onEnd: resolve,
-            onError: resolve,
-          });
-        });
+      }
+    } finally {
+      const finishedNaturally = naturalFinish();
+      speakingRef.current = false;
+      if (connectedRef.current && finishedNaturally) {
+        clearTimeout(resumeRecordTimerRef.current);
+        resumeRecordTimerRef.current = setTimeout(() => startRecordingRef.current?.(), 120);
       }
     }
-    speakingRef.current = false;
-  }, [playAudioBase64]);
+  }, [playAudioBase64, speakBrowserChunks]);
 
   const stopRecording = useCallback(() => {
     const rec = recorderRef.current;
-    if (rec && rec.state === 'recording') rec.stop();
+    if (!rec) return;
+    if (rec.state === 'recording' || rec.state === 'paused') {
+      try { rec.stop(); } catch { recorderRef.current = null; }
+    } else {
+      recorderRef.current = null;
+    }
   }, []);
 
   const startRecording = useCallback(() => {
     if (!connectedRef.current || !streamRef.current || typeof MediaRecorder === 'undefined') return;
     if (recorderRef.current && recorderRef.current.state === 'recording') return;
+    if (recorderRef.current) stopRecording();
     const mime = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg']
       .find((m) => MediaRecorder.isTypeSupported(m));
-    const rec = new MediaRecorder(streamRef.current, mime ? { mimeType: mime } : undefined);
-    const chunks = [];
-    rec.ondataavailable = (e) => { if (e.data?.size) chunks.push(e.data); };
-    rec.onstop = () => {
+    try {
+      const rec = new MediaRecorder(streamRef.current, mime ? { mimeType: mime } : undefined);
+      const chunks = [];
+      rec.ondataavailable = (e) => { if (e.data?.size) chunks.push(e.data); };
+      rec.onerror = () => { if (recorderRef.current === rec) recorderRef.current = null; };
+      rec.onstop = () => {
+        if (recorderRef.current === rec) recorderRef.current = null;
+        if (!connectedRef.current || !chunks.length) return;
+        const blob = new Blob(chunks, { type: rec.mimeType || mime || 'audio/webm' });
+        blobToBase64(blob)
+          .then((b64) => processTurnRef.current?.(b64, blob.type))
+          .catch((err) => {
+            setError(err.message);
+            startRecording();
+          });
+      };
+      recorderRef.current = rec;
+      rec.start();
+      speechHeardRef.current = false;
+      speechStartAtRef.current = 0;
+    } catch (err) {
       recorderRef.current = null;
-      if (!connectedRef.current || !chunks.length) return;
-      const blob = new Blob(chunks, { type: rec.mimeType || mime || 'audio/webm' });
-      blobToBase64(blob)
-        .then((b64) => processTurnRef.current?.(b64, blob.type))
-        .catch((err) => setError(err.message));
-    };
-    recorderRef.current = rec;
-    rec.start();
-  }, []);
+      setError(`Microphone recording could not restart: ${err.message}`);
+    }
+  }, [stopRecording]);
 
   const processTurn = useCallback(async (audioBase64, mimeType) => {
     if (!connectedRef.current || busyRef.current) return;
@@ -239,13 +314,20 @@ export function useVoiceAgent(settings) {
     setStatus('thinking');
     clearTimeout(silenceTimerRef.current);
     clearTimeout(checkInTimerRef.current);
+    clearTimeout(turnWatchdogRef.current);
+    // Last-resort recovery: if any stage hangs, unlock the loop and resume listening.
+    turnWatchdogRef.current = setTimeout(() => {
+      busyRef.current = false;
+      speakingRef.current = false;
+      stopPlayback();
+      setStatus('listening');
+      setError('A turn took too long; restarted listening. Please try again.');
+      startRecording();
+    }, TURN_WATCHDOG_MS);
 
     try {
       const { text } = await api.transcribeAudio(audioBase64, mimeType, settingsRef.current?.language);
-      if (!text) {
-        setStatus('listening');
-        return;
-      }
+      if (!text) return;
       speechHeardRef.current = true;
       lastSpeechAtRef.current = Date.now();
       setSilenceDetected(false);
@@ -263,17 +345,23 @@ export function useVoiceAgent(settings) {
       appendTranscript('assistant', reply);
       await speakReply(reply);
     } catch (err) {
+      responseStartRef.current = null;
       setError(err.message || 'Groq voice pipeline error.');
     } finally {
+      clearTimeout(turnWatchdogRef.current);
+      turnWatchdogRef.current = null;
       busyRef.current = false;
       if (connectedRef.current) {
         setStatus('listening');
-        startRecording();
+        // speakReply / barge-in handler owns resuming the mic while Aria is talking.
+        if (!speakingRef.current) startRecording();
       }
     }
-  }, [appendTranscript, speakReply, startRecording]);
+  }, [appendTranscript, speakReply, startRecording, stopPlayback]);
 
   processTurnRef.current = processTurn;
+  startRecordingRef.current = startRecording;
+  stopRecordingRef.current = stopRecording;
 
   const end = useCallback(() => {
     if (!connectedRef.current) return;
@@ -284,6 +372,8 @@ export function useVoiceAgent(settings) {
     clearTimeout(speechStopTimerRef.current);
     clearTimeout(silenceTimerRef.current);
     clearTimeout(checkInTimerRef.current);
+    clearTimeout(turnWatchdogRef.current);
+    clearTimeout(resumeRecordTimerRef.current);
     streamRef.current?.getTracks().forEach((t) => t.stop());
     streamRef.current = null;
     if (audioCtxRef.current) { audioCtxRef.current.close().catch(() => {}); audioCtxRef.current = null; }
@@ -300,8 +390,17 @@ export function useVoiceAgent(settings) {
 
   const start = useCallback(async () => {
     setError('');
-    if (!configured) {
-      setError('GROQ_API_KEY is not configured on the backend. Add it to backend/.env and restart the server.');
+    let keyReady = configured;
+    if (!keyReady) {
+      // A key may have been saved in Settings while this page stayed mounted.
+      try {
+        const data = await api.status();
+        keyReady = Boolean(data?.config?.groqConfigured);
+        setConfigured(keyReady);
+      } catch { /* backend unreachable */ }
+    }
+    if (!keyReady) {
+      setError('GROQ_API_KEY is not configured. Paste your Groq key in the Settings page (or backend/.env) to start a call.');
       return false;
     }
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
@@ -310,7 +409,13 @@ export function useVoiceAgent(settings) {
     }
     let stream;
     try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: false },
+        });
+      } catch {
+        stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      }
     } catch (err) {
       const denied = err?.name === 'NotAllowedError' || err?.name === 'SecurityError';
       setError(denied
@@ -328,9 +433,12 @@ export function useVoiceAgent(settings) {
     setInterruptions(0);
     setSilenceDetected(false);
     speechHeardRef.current = false;
+    speechStartAtRef.current = 0;
     lastSpeechAtRef.current = Date.now();
     busyRef.current = false;
     speakingRef.current = false;
+    noiseFloorRef.current = 0.01;
+    clearTimeout(resumeRecordTimerRef.current);
 
     try {
       const current = settingsRef.current || {};
@@ -376,20 +484,24 @@ export function useVoiceAgent(settings) {
         const level = Math.min(1, Math.sqrt(sum / buffer.length) * 6);
         setLocalVolume(level);
         setVolume(speakingRef.current ? Math.max(level, 0.35) : level);
+        // Track the room's ambient noise floor so fans/AC don't count as speech.
+        if (level < 0.2) noiseFloorRef.current = Math.min(0.12, noiseFloorRef.current * 0.97 + level * 0.03);
 
-        if (speakingRef.current && level > INTERRUPT_THRESHOLD) {
-          stopPlayback();
-          speakingRef.current = false;
-          setInterruptions((n) => n + 1);
-          startRecording();
+        if (speakingRef.current) {
+          // Never cut Aria off from mic audio: speaker echo + room noise caused
+          // a repeating "starts, gets cut, re-transcribes echo" loop.
+          // The mic stays paused until she finishes the entire reply.
           return;
         }
 
         if (!busyRef.current && !speakingRef.current) {
-          if (level > SPEECH_START_THRESHOLD) {
+          const speechStart = Math.max(SPEECH_START_THRESHOLD, noiseFloorRef.current + 0.04);
+          if (level > speechStart) {
+            if (!speechHeardRef.current) speechStartAtRef.current = Date.now();
             speechHeardRef.current = true;
             lastSpeechAtRef.current = Date.now();
             setSilenceDetected(false);
+            cancelBrowserSpeech();
             clearTimeout(speechStopTimerRef.current);
             clearTimeout(silenceTimerRef.current);
             clearTimeout(checkInTimerRef.current);
@@ -397,8 +509,18 @@ export function useVoiceAgent(settings) {
             clearTimeout(speechStopTimerRef.current);
             speechStopTimerRef.current = setTimeout(() => {
               speechHeardRef.current = false;
+              speechStartAtRef.current = 0;
               stopRecording();
             }, SPEECH_STOP_MS);
+          }
+          // Continuous speech still gets sent instead of recording forever.
+          if (recorderRef.current?.state === 'recording'
+              && speechHeardRef.current
+              && Date.now() - speechStartAtRef.current > MAX_UTTERANCE_MS) {
+            clearTimeout(speechStopTimerRef.current);
+            speechHeardRef.current = false;
+            speechStartAtRef.current = 0;
+            stopRecording();
           }
         }
 
@@ -406,16 +528,24 @@ export function useVoiceAgent(settings) {
         if (!busyRef.current && !speakingRef.current && quietFor > CHECK_IN_MS && !silenceTimerRef.current) {
           setSilenceDetected(true);
           silenceTimerRef.current = setTimeout(() => { silenceTimerRef.current = null; }, 8000);
-          const msg = settingsRef.current?.language === 'Hindi'
+          const recentUser = [...transcriptsRef.current].reverse().find((t) => t.role === 'user')?.text || '';
+          const hindiCheckIn = settingsRef.current?.language === 'Hindi' || DEVANAGARI.test(recentUser);
+          const msg = hindiCheckIn
             ? 'क्या आप अभी भी हैं? कृपया बताएं मैं कैसे मदद कर सकती हूँ।'
             : 'Are you still there? Please let me know how I can help.';
-          browserSpeak(msg, { lang: settingsRef.current?.language === 'Hindi' ? 'hi-IN' : 'en-IN' });
+          const hindiMode = localStorage?.getItem('aria:hindi-voice-mode') || 'native';
+          const hindiVoice = hindiCheckIn && hindiMode !== 'romanized' ? pickHindiFemaleVoice() : null;
+          let spokenMsg = hindiCheckIn && !hindiVoice ? transliterateHindi(msg) : msg;
+          spokenMsg = cleanForSpeech(spokenMsg, Boolean(hindiVoice));
+          speakWithBrowser(spokenMsg, {
+            lang: hindiVoice ? hindiVoice.lang : 'en-IN',
+          });
         }
         if (quietFor > SILENCE_END_MS) {
-          setError('Call ended after 30 seconds of silence.');
+          setError(`Call ended after ${Math.round(SILENCE_END_MS / 1000)} seconds of silence.`);
           end();
         }
-      }, 100);
+      }, 50);
 
       startRecording();
       return true;
@@ -435,6 +565,8 @@ export function useVoiceAgent(settings) {
     clearTimeout(speechStopTimerRef.current);
     clearTimeout(silenceTimerRef.current);
     clearTimeout(checkInTimerRef.current);
+    clearTimeout(turnWatchdogRef.current);
+    clearTimeout(resumeRecordTimerRef.current);
     streamRef.current?.getTracks().forEach((t) => t.stop());
     audioCtxRef.current?.close().catch(() => {});
   }, []);

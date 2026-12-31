@@ -1,7 +1,9 @@
+
 {
   "name": "aria-aura-skincare",
   "version": "1.0.0",
   "private": true,
+  "type": "module",
   "description": "ARIA — AI Real-time Intelligent Assistant for Aura Skincare (Groq API key only + Express + React/Vite)",
   "scripts": {
     "dev:backend": "npm --prefix backend run dev",
